@@ -24,7 +24,7 @@ import gzip
 from typing import Dict, List, NamedTuple, Optional
 
 SEQ_TOOLS = ('atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'vamos')     # tools whose VCF carries the allele sequences
-TOOLS = ('atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'vamos')
+TOOLS = ('atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'vamos', 'vamos_old')
 
 
 class Locus(NamedTuple):
@@ -45,6 +45,10 @@ class Locus(NamedTuple):
     def motif_class(self) -> str:
         """'STR' for motifs of 1-6 bp, 'VNTR' for longer ones (the split the paper's catalog design asks for)."""
         return 'STR' if 1 <= len(self.motif) <= 6 else 'VNTR'
+
+
+def writes_sequences(tool: str) -> bool:
+    return {'inquistr_unphased': 'inquistr', 'vamos_old': 'vamos'}.get(tool, tool) in SEQ_TOOLS
 
 
 # Loci a tool cannot take at all. They are reported as "not supported", not as failed calls or zeros.
@@ -134,19 +138,21 @@ def _from_alleles(rec, gt, cat_len, alt_is_full=False) -> List[Optional[int]]:
         elif a <= len(alts) and alts[a - 1] in ('<DEL>', '*'):
             lengths.append(0)                       # deletion of the whole repeat array: an empty allele, as in the paper
         elif a <= len(alts) and not alts[a - 1].startswith('<') and alts[a - 1] != '.':
-            lengths.append(len(alts[a - 1]) if alt_is_full else cat_len + len(alts[a - 1]) - len(ref))
+            n = len(alts[a - 1]) if alt_is_full else cat_len + len(alts[a - 1]) - len(ref)
+            lengths.append(n if n >= 0 else None)     # a negative length is not a call
         else:
             lengths.append(None)
     return lengths
 
 
 def _allele_seq(rec, a, locus, full=False) -> Optional[str]:
-    """Sequence of allele `a` (0 = REF) over the catalog interval, or None if the record has no sequence for it.
+    """Sequence of allele `a` (0 = REF) over the catalog interval, or None if it cannot be given reliably.
 
     The record's REF may reach beyond the catalog interval (flanking bases: LongTR, STRkit, ATaRVa and medaka write
-    different amounts). The same number of bases is cut from both ends of the ALT sequence, so the allele covers
-    the catalog interval exactly; this assumes the tool did not change its flanks. A REF that does not span the interval
-    (vamos, which is one base shorter) cannot be trimmed: with `full` the ALT sequence is taken as the allele."""
+    different amounts). The same number of bases is cut from both ends of the ALT sequence, so that the allele covers
+    the catalog interval exactly. This is only done when it can be checked: REF must span the interval, and the ALT must
+    carry the same flank bases as REF (a tool that trims or changes its flanks gives None, never a silently shifted
+    sequence). With `full` (vamos) the ALT sequence is the allele; the vamos REF window is not reliable, so allele 0 has none."""
     ref, alts = rec[3], rec[4].split(',') if rec[4] not in ('.', '') else []
     if a is None:                      # a missing allele of a partial call (./1): no sequence
         return None
@@ -159,11 +165,13 @@ def _allele_seq(rec, a, locus, full=False) -> Optional[str]:
     else:
         return None
     if full:
-        return s.upper()
+        return None if a == 0 else s.upper()
     pos = int(rec[1])
     left, right = locus.start + 1 - pos, pos + len(ref) - 1 - locus.end
     if left < 0 or right < 0 or len(s) < left + right:
-        return s.upper()
+        return None                                    # REF does not span the catalog interval, or ALT shorter than the flanks
+    if a != 0 and (s[:left].upper() != ref[:left].upper() or (right and s[len(s) - right:].upper() != ref[len(ref) - right:].upper())):
+        return None                                    # the tool changed its flanks: the positional cut would be wrong
     return s[left:len(s) - right].upper()
 
 
@@ -181,7 +189,7 @@ def read_calls(tool: str, path: str, catalog: Dict[str, Locus], karyotype: str =
     """
     if tool not in TOOLS:
         raise ValueError(f'unknown tool {tool}')
-    tool = 'inquistr' if tool == 'inquistr_unphased' else tool      # same output format
+    tool = {'inquistr_unphased': 'inquistr', 'vamos_old': 'vamos'}.get(tool, tool)      # same output format (vamos 2.1.7 next to 3.x)
     calls: Dict[str, Call] = {}
     n_rec = 0
     with _open(path) as fh:
@@ -230,14 +238,14 @@ def read_calls(tool: str, path: str, catalog: Dict[str, Locus], karyotype: str =
                 lengths = _from_alleles(rec, gt, locus.length, alt_is_full=(tool == 'vamos'))
             if tool == 'mahimahi' and len(lengths) == 1 and len(gt) == 2:
                 lengths = lengths * 2                   # mahi-mahi writes one value for a homozygous call
+            haploid = karyotype == 'XY' and locus.chrom in HAPLOID_XY
             seqs = None
             if tool in SEQ_TOOLS:
-                seqs = [_allele_seq(rec, a, locus, full=(tool == 'vamos' and a != 0)) for a in gt]
+                seqs = [_allele_seq(rec, a, locus, full=(tool == 'vamos')) for a in (gt[:1] if haploid else gt)]
                 if any(x is None for x in seqs):
                     seqs = None
-            if karyotype == 'XY' and locus.chrom in HAPLOID_XY:
+            if haploid:
                 lengths = lengths[:1]
-                seqs = seqs[:1] if seqs else seqs
             if not lengths or any(x is None for x in lengths):
                 calls[key] = Call(None, flags)
             else:

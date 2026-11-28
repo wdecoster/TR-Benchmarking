@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--vcfs", nargs='+', help="Path to the input VCF file(s).")
     parser.add_argument("--bed", help="Path to the input BED file of pathogenic loci with locus ID in the 4th column.")
     parser.add_argument("--metadata", help="Path to the input metadata file.")
+    parser.add_argument("--overlap", action="store_true", help="keep records that OVERLAP a locus (the authors' rule keeps records whose POS lies within the locus +-1 bp, which drops records of tools that start REF in the flank, e.g. LongTR and STRkit). Adaptation A-pathogenic-4.")
     parser.add_argument("--output", help="Path to the output TSV file (default: pathogenic_results.tsv)", default="pathogenic_results.tsv")
     args = parser.parse_args()
 
@@ -45,10 +46,10 @@ def main():
             # check if sample_id is in metadata  
             if metadata and sample_id in metadata:
                 try:
-                    loci = filter_vcf_by_bed(vcf, pathogenic_loci)
+                    loci = filter_vcf_by_bed(vcf, pathogenic_loci, args.overlap)
                 except Exception as e:
                     if tool == 'medaka': # treat VCF as a directory and look inside for a file medaka_to_ref.TR.vcf
-                        loci = filter_vcf_by_bed(vcf + "/medaka_to_ref.TR.vcf", pathogenic_loci)
+                        loci = filter_vcf_by_bed(vcf + "/medaka_to_ref.TR.vcf", pathogenic_loci, args.overlap)
                     else:
                         print(f"Error processing VCF {vcf} for sample {sample_id}, skipping: {e}")
                         continue
@@ -169,7 +170,7 @@ def parse_bed_file(bed_path, gene_col=4):
             pathogenic_loci.append((chrom, start, end, locus_id))
     return pathogenic_loci
 
-def filter_vcf_by_bed(vcf_path, pathogenic_loci):
+def filter_vcf_by_bed(vcf_path, pathogenic_loci, overlap=False):
     filtered_variants = []
 
     # Check if the file is gzipped    
@@ -195,7 +196,8 @@ def filter_vcf_by_bed(vcf_path, pathogenic_loci):
 
             # Check if the variant falls within any pathogenic locus
             for locus in pathogenic_loci:
-                if chrom == locus[0] and locus[1] -1 <= pos <= locus[2] + 1:  # BED is 0-based, VCF is 1-based + adding some padding
+                rec_end = pos + len(fields[3]) - 1 if overlap else pos      # with --overlap the whole REF counts, not only POS
+                if chrom == locus[0] and locus[1] -1 <= rec_end and pos <= locus[2] + 1 and (overlap or locus[1] -1 <= pos):  # BED is 0-based, VCF is 1-based + adding some padding
                     # annotate with locus ID if available
                     if locus[3]:
                         fields[7] += f";LOCID={locus[3]}"

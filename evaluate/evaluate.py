@@ -104,14 +104,14 @@ def main():
         out[f'{tool} {version}'] = {an: M.concordance(calls, truth, catalog, C.not_supported(tool, catalog), an) for an in M.ANALYSES}
         if seq_truth is not None:
             for an in M.ANALYSES:
-                sq = M.sequence_concordance(calls, seq_truth, catalog, an)
+                sq = M.sequence_concordance(calls, seq_truth, catalog, an, has_sequences=C.writes_sequences(tool))
                 if sq:
                     for cls, r in sq.items():
                         out[f'{tool} {version}'][an][cls].update(r)
     cols = ['n_loci', 'n_not_supported', 'n_called', 'call_rate', 'call_rate_unflagged', 'n_eval', 'MATCH', 'ONE-OFF', 'MOTIF-OFF', 'MISMATCH',
             'exact_genotype', 'exact_of_truth_loci', 'mean_abs_diff']
     if seq_truth is not None:
-        cols += ['n_truth_seq', 'n_seq_eval', 'seq_exact_alleles', 'seq_exact_genotype', 'seq_exact_of_truth_loci',
+        cols += ['n_truth_seq', 'n_seq_eval', 'n_seq_unavailable', 'seq_exact_alleles', 'seq_exact_genotype', 'seq_exact_of_truth_loci',
                  'mean_edit_distance', 'mean_norm_edit_distance']
     print('tool version\tanalysis\tclass\t' + '\t'.join(cols))
     f = lambda x: '' if x is None else (f'{x:.4f}' if isinstance(x, float) else str(x))

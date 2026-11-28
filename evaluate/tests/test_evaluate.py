@@ -204,6 +204,32 @@ def test_vamos_305_writes_the_zero_based_start_as_pos(tmp_path):
     assert C.read_calls('vamos', p, CAT)['chr1-100-130'].lengths == [30, 30]
 
 
+def test_flank_that_differs_from_ref_gives_no_sequence_and_is_counted(tmp_path):
+    ref = 'CAG' * 10
+    good = 'TTTTT' + 'CAG' * 12 + 'GGGGG'
+    bad = 'TTATT' + 'CAG' * 12 + 'GGGGG'                      # the tool changed a flank base
+    p = vcf(tmp_path, [f'chr1\t96\tchr1-100-130\tTTTTT{ref}GGGGG\t{good},{bad}\t.\t.\tEND=130\tGT\t1/2'])
+    c = C.read_calls('longtr', p, CAT)['chr1-100-130']
+    assert c.lengths == [36, 36] and c.seqs is None
+    r = M.sequence_concordance({'chr1-100-130': c}, {'chr1-100-130': [ref, ref]}, {'chr1-100-130': CAT['chr1-100-130']}, has_sequences=True)
+    assert r['all']['n_seq_unavailable'] == 1 and r['all']['seq_exact_of_truth_loci'] == 0.0
+
+
+def test_vamos_old_reads_like_vamos_and_vamos_reference_allele_has_no_sequence(tmp_path):
+    alt = 'CAG' * 11
+    p = vcf(tmp_path, [f'chr1\t101\t.\t{"C" * 29}\t{alt}\t.\t.\tEND=130\tGT\t0/1'])
+    c = C.read_calls('vamos_old', p, CAT)['chr1-100-130']
+    assert c.lengths == [30, 33] and c.seqs is None
+
+
+def test_negative_length_is_not_a_call_and_partial_haploid_genotype_is_consistent(tmp_path):
+    p = vcf(tmp_path, ['chr1\t101\tchr1-100-130\t' + 'G' * 40 + 'TTT\tGGT\t.\t.\tEND=130\tGT\t1/1'])
+    assert C.read_calls('longtr', p, CAT)['chr1-100-130'].lengths is None
+    p = vcf(tmp_path, ['chrX\t501\tchrX-500-530\t' + 'CAG' * 10 + '\t' + 'CAG' * 11 + '\t.\t.\tEND=530\tGT\t1/.'], 'x.vcf')
+    c = C.read_calls('longtr', p, CATX)['chrX-500-530']
+    assert c.lengths == [33] and c.seqs == ['CAG' * 11]
+
+
 if __name__ == '__main__':      # runs without pytest: python3 tests/test_evaluate.py
     import inspect
     import pathlib

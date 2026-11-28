@@ -28,6 +28,7 @@ params.catalog_dir = "${projectDir}/catalogs"
 params.catalog    = 'benchmark-catalog-v2'
 params.mosdepth   = false
 params.truth      = null      // assembly truth lengths (evaluate/truth_from_assembly.py): evaluate every output as part of the run
+params.truth_sample = 'HG002.30x.haplotagged'   // the sample the truth belongs to: only its outputs are evaluated
 params.truth_seq  = null      // assembly allele sequences: adds the sequence-level metrics (tools that write sequences)
 params.eval_container = 'quay.io/biocontainers/pysam:0.24.1--py312hf5ad864_0'   // evaluation needs python3 only
 params.longtr_rg  = false     // pass --bam-samps/--bam-libs to LongTR in default mode too (input without LB read-group tag: the pathogenic panel)
@@ -116,7 +117,7 @@ workflow {
         if ('vamos' in selected)    outs = outs.mix(tag('vamos', vamos_fix.out, '.vamos.fixed.vcf'))
         if ('vamos_old' in selected) outs = outs.mix(tag('vamos_old', vamos_old_fix.out, '.vamos.fixed.vcf'))
         karyo = samples.map { s, a, i, k -> [s, k] }.toList().map { it.collectEntries() }
-        evaluate_calls(outs.combine(karyo).map { t, s, f, m -> tuple(t, s, m[s], f) },
+        evaluate_calls(outs.filter { t, s, f -> s == params.truth_sample }.combine(karyo).map { t, s, f, m -> tuple(t, s, m[s], f) },
                  file(cat('strdust.bed')), file(params.truth, checkIfExists: true),
                  params.truth_seq ? file(params.truth_seq, checkIfExists: true) : file("${projectDir}/assets/NO_FILE"),
                  file("${projectDir}/evaluate"))

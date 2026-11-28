@@ -162,23 +162,27 @@ def pair_sequences(tool: Sequence[str], truth: Sequence[str]) -> List[Tuple[int,
 
 
 def sequence_concordance(calls: Dict[str, Call], seq_truth: Dict[str, List[str]], catalog: Dict[str, Locus],
-                         analysis: str = 'all_loci') -> Optional[Dict[str, dict]]:
+                         analysis: str = 'all_loci', has_sequences: Optional[bool] = None) -> Optional[Dict[str, dict]]:
     """Per motif class: how well the called allele sequences equal the assembly sequences. None for a tool without sequences.
 
     n_truth_seq            loci with assembly sequences in the analysis
     n_seq_eval             of those, loci called with sequences (the alleles that are compared)
+    n_seq_unavailable      of those, loci called but without a usable sequence (the flanks could not be checked, or the tool
+                           wrote no sequence for an allele); they count as wrong in seq_exact_of_truth_loci and are shown, not hidden
     seq_exact_alleles      fraction of compared alleles with edit distance 0
     seq_exact_genotype     fraction of the compared loci with every allele exact
     seq_exact_of_truth_loci  exact loci / n_truth_seq: a locus without a call counts as wrong
     mean_edit_distance     mean edit distance per compared allele (bp)
     mean_norm_edit_distance  mean of edit distance / max(called length, assembly length) per compared allele
     """
-    if not any(c.seqs for c in calls.values()):
+    if has_sequences is None:                    # by default: the tool has sequences if any call carries them
+        has_sequences = any(c.seqs for c in calls.values())
+    if not has_sequences:
         return None
     keep = ANALYSES[analysis]
     out = {}
     for cls in ('STR', 'VNTR', 'all'):
-        n_truth = n_eval = n_alleles = n_exact_alleles = n_exact_loci = 0
+        n_truth = n_eval = n_alleles = n_exact_alleles = n_exact_loci = n_unavail = 0
         ed_sum = 0
         norm_sum = 0.0
         for l in catalog.values():
@@ -189,7 +193,10 @@ def sequence_concordance(calls: Dict[str, Call], seq_truth: Dict[str, List[str]]
                 continue
             n_truth += 1
             c = calls.get(l.id)
-            if c is None or not c.seqs:
+            if c is None or c.lengths is None:
+                continue
+            if not c.seqs:
+                n_unavail += 1
                 continue
             n_eval += 1
             res = pair_sequences(c.seqs, t)
@@ -199,7 +206,7 @@ def sequence_concordance(calls: Dict[str, Call], seq_truth: Dict[str, List[str]]
                 ed_sum += e
                 norm_sum += e / max(lx, ly, 1)
             n_exact_loci += all(e == 0 for e, _, _ in res)
-        out[cls] = dict(n_truth_seq=n_truth, n_seq_eval=n_eval,
+        out[cls] = dict(n_truth_seq=n_truth, n_seq_eval=n_eval, n_seq_unavailable=n_unavail,
                         seq_exact_alleles=n_exact_alleles / n_alleles if n_alleles else None,
                         seq_exact_genotype=n_exact_loci / n_eval if n_eval else None,
                         seq_exact_of_truth_loci=n_exact_loci / n_truth if n_truth else None,

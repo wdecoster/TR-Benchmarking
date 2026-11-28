@@ -81,3 +81,9 @@ is cut to the catalog interval by removing the same number of flank bases from b
 tool left its flanks untouched; vamos' ALT is taken whole, its REF being one base short); (3) edit distance is Levenshtein (Myers bit-parallel,
 no dependency), with the diploid haplotypes paired by the smaller total distance; (4) loci without a call count as wrong in `seq_exact_of_truth_loci`;
 (5) inquiSTR, mahi-mahi and straglr have no sequences: not applicable, never zero.
+
+### A-pathogenic-4: records that start in the flank (extract_pathogenic.py --overlap)
+The authors' `extract_pathogenic.py` keeps a VCF record only if its POS lies within the locus +-1 bp. LongTR and STRkit start REF with flanking bases
+(POS up to about 13 bp upstream), so their records at pathogenic loci were dropped (16 of the 20 loci we first listed as "not called"; the records are in our
+VCFs). `--overlap` (default off, the authors' rule unchanged) keeps every record whose REF overlaps the locus. Allele lengths are still the lengths of the
+REF/ALT strings, as in the authors' script (they include the flank bases of such tools).

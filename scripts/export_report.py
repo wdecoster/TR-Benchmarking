@@ -60,6 +60,7 @@ def main():
     a = ap.parse_args()
 
     tools, metrics = {}, []
+    seen = {}
     for spec in a.eval:
         mode, _, path = spec.partition('=')
         if mode not in ('default', 'sensitive'):
@@ -79,14 +80,20 @@ def main():
                         if v is None:
                             continue                        # not applicable / not computable: a missing row, never a 0
                         n = r['n_truth'] if mid == 'exact_of_truth_loci' else (r['n_loci'] if mid == 'call_rate' else r['n_eval'])
-                        metrics.append(dict(tool=key, mode=mode, analysis=analysis, **{'class': CLASSES[cls]}, metric=mid,
-                                            value=round(v, 5), n=n))
+                        row = dict(tool=key, mode=mode, analysis=analysis, **{'class': CLASSES[cls]}, metric=mid, value=round(v, 5), n=n)
+                        ident = (key, mode, analysis, CLASSES[cls], mid)
+                        if ident in seen:                  # the same tool version in two evaluation files
+                            if seen[ident] != row:
+                                sys.exit(f'conflicting values for {ident}: {seen[ident]} vs {row}')
+                            continue
+                        seen[ident] = row
+                        metrics.append(row)
 
     timing = None
     if a.timing:
         rows = defaultdict(list)
         sessions = []
-        for path in a.timing:
+        for path in a.timing[:1]:                          # the first --timing is the reference session; the others are ignored
             with open(path) as fh:
                 head = fh.readline().rstrip('\n').split('\t')
                 for line in fh:
@@ -110,10 +117,12 @@ def main():
         return [int(x) if x.isdigit() else x for x in v.replace('-', '.').split('.')]
     newest = {}
     for t in tools.values():
+        if '-' in t['version']:                            # diagnostic variants (0.30.0-minlen2) are never 'the current release'
+            continue
         if t['tool'] not in newest or vkey(t['version']) > vkey(newest[t['tool']]):
             newest[t['tool']] = t['version']
     for t in tools.values():
-        t['latest'] = newest[t['tool']] == t['version']      # the newest version of the tool among those run (the current release)
+        t['latest'] = newest.get(t['tool']) == t['version']      # the newest version of the tool among those run (the current release)
 
     report = dict(
         schema_version=1, report_id=a.report_id, generated=a.report_id,
