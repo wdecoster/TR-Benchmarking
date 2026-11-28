@@ -77,8 +77,10 @@ The paper's pathogenic workflows (`run_benchmarking_deveson*.nf`) always pass `-
 The paper's `assembly_concordance.py` compares sequences only for six tools and by its own flank handling. We implement the sequence level in
 `evaluate/` so that every tool goes through one code path and the numbers sit beside the length metrics: (1) truth sequences come from the same
 `cooper` call as the truth lengths (assembly contigs aligned with MAPQ >= 5 that span the locus, agreeing contigs only); (2) a called allele
-is cut to the catalog interval by removing the same number of flank bases from both ends of ALT as REF has beyond the interval (assumes the
-tool left its flanks untouched; vamos' ALT is taken whole, its REF being one base short); (3) edit distance is Levenshtein (Myers bit-parallel,
+is cut to the catalog interval by removing the same number of flank bases from both ends of ALT as REF has beyond the interval; this is only done when REF spans the
+interval and ALT carries the same flank bases as REF, otherwise the allele has no sequence (reported as `n_seq_unavailable`, counted as wrong in
+`seq_exact_of_truth_loci`); vamos' ALT is taken whole and its reference allele has no sequence (the vamos 3.1.1 REF window is suspected to be shifted by
+one base, to be verified in fix-vcf.py); (3) edit distance is Levenshtein (Myers bit-parallel,
 no dependency), with the diploid haplotypes paired by the smaller total distance; (4) loci without a call count as wrong in `seq_exact_of_truth_loci`;
 (5) inquiSTR, mahi-mahi and straglr have no sequences: not applicable, never zero.
 
@@ -87,3 +89,6 @@ The authors' `extract_pathogenic.py` keeps a VCF record only if its POS lies wit
 (POS up to about 13 bp upstream), so their records at pathogenic loci were dropped (16 of the 20 loci we first listed as "not called"; the records are in our
 VCFs). `--overlap` (default off, the authors' rule unchanged) keeps every record whose REF overlaps the locus. Allele lengths are still the lengths of the
 REF/ALT strings, as in the authors' script (they include the flank bases of such tools).
+
+Known limits of A-eval-1 (open): `*` alleles are read as an empty repeat although they mean an upstream deletion; the 25 catalog loci in the pseudo-autosomal
+regions of chrX are scored as haploid against the maternal allele, as in the paper's script; `cooper` chooses the most common spanning sequence (ties arbitrary).
