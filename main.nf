@@ -403,7 +403,7 @@ process vamos_fix {
 
     script:
     """
-    python3 ${fix_script} ${vcf} ${sample}.vamos.fixed.vcf --ref ${ref}
+    python3 ${fix_script} ${vcf} ${sample}.vamos.fixed.vcf --ref ${ref} --pos-base ${params.tool_versions[tool].pos_base ?: 0}
     """
 }
 

@@ -134,7 +134,9 @@ def _from_alleles(rec, gt, cat_len, alt_is_full=False) -> List[Optional[int]]:
         if a is None:
             lengths.append(None)
         elif a == 0:
-            lengths.append(cat_len)
+            # vamos (alt_is_full): the REF string itself is the allele (its length is the catalog length in 3.0.x; the 3.1.1 VCFs made before
+            # A-vamos-4 have a REF one base short, and an allele equal to it is that long). Other tools: the catalog length.
+            lengths.append(len(rec[3]) if alt_is_full else cat_len)
         elif a <= len(alts) and alts[a - 1] in ('<DEL>', '*'):
             lengths.append(0)                       # deletion of the whole repeat array: an empty allele, as in the paper
         elif a <= len(alts) and not alts[a - 1].startswith('<') and alts[a - 1] != '.':

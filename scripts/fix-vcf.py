@@ -9,6 +9,8 @@ def main():
     parser.add_argument("input", help="Input VCF file")
     parser.add_argument("output", help="Output VCF file")
     parser.add_argument("--ref", required=True, help="Reference FASTA file (indexed .fai required)")
+    parser.add_argument("--pos-base", type=int, choices=(0, 1), default=0,
+                        help="what POS of the raw vamos VCF is: 0 = the 0-based catalog start (vamos 3.0.x, the original behaviour of this script), 1 = the 1-based start (vamos 3.1.x; with 0 the REF is one base short). Adaptation A-vamos-4.")
     args = parser.parse_args()
 
     fasta = pysam.FastaFile(args.ref)
@@ -19,11 +21,11 @@ def main():
                 outfile.write(line)
                 continue
 
-            fixed = fix_row(line, fasta)
+            fixed = fix_row(line, fasta, args.pos_base)
             outfile.write(fixed + "\n")
 
 
-def fix_row(row: str, fasta: pysam.FastaFile) -> str:
+def fix_row(row: str, fasta: pysam.FastaFile, pos_base: int = 0) -> str:
     """
     Sample input data
     #CHROM  POS     ID      REF     ALT     QUAL    FILTER  INFO    FORMAT  HG004.30x.haplotagged
@@ -65,7 +67,7 @@ def fix_row(row: str, fasta: pysam.FastaFile) -> str:
         alt_alleles = [alt_alleles]
 
     # Fetch reference allele (inclusive end; pysam fetch is 0-based start, end-exclusive)
-    ref_allele = fetch_ref_allele(chrom, start_pos + 1, end_pos, fasta)
+    ref_allele = fetch_ref_allele(chrom, start_pos + 1 - pos_base, end_pos, fasta)
 
     # Set REF and ALT from sequences
     fields[3] = ref_allele

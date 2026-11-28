@@ -92,3 +92,12 @@ REF/ALT strings, as in the authors' script (they include the flank bases of such
 
 Known limits of A-eval-1 (open): `*` alleles are read as an empty repeat although they mean an upstream deletion; the 25 catalog loci in the pseudo-autosomal
 regions of chrX are scored as haploid against the maternal allele, as in the paper's script; `cooper` chooses the most common spanning sequence (ties arbitrary).
+
+### A-vamos-4: vamos 3.1.x writes a 1-based POS; fix-vcf.py needs `--pos-base 1`
+The paper's `fix-vcf.py` fetches the REF from the position `POS + 1`, which is right for vamos 3.0.x (POS is the 0-based catalog start) but, for 3.1.x (POS is the
+1-based start), makes the REF one base short in every record (42,793 of 42,793 in our HG002 3.1.1 output; 3.0.5: 0 of 42,048). Evidence that vamos' allele
+sequences cover the full catalog interval in both versions: an allele equals the reference interval at 886 of 976 (3.0.5) and 900 of 991 (3.1.1) chr20 loci, and
+a one-base-short window in 4 and 5. Consequence: in the 3.1.1 fixed VCFs only 347 records have an allele 0 (3.0.5: 37,508), as an allele equal to the short REF
+is converted and the rest stay as ALT. The script now has `--pos-base` (default 0, the original behaviour); `conf/versions_current.config` sets `pos_base: 1`
+for 3.1.1. The existing 3.1.1 HG002 results were made without it; `evaluate/calls.py` scores a reference allele of vamos by the length of the REF string, which
+lowered the 3.1.1 numbers (exact over all truth loci 95.8 to 95.6 %, STR class 87.9 to 86.6 %). The vamos_fix step is to be rerun with the fix (needs the server).

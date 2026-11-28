@@ -82,9 +82,11 @@ def main():
                         n = r['n_truth'] if mid == 'exact_of_truth_loci' else (r['n_loci'] if mid == 'call_rate' else r['n_eval'])
                         row = dict(tool=key, mode=mode, analysis=analysis, **{'class': CLASSES[cls]}, metric=mid, value=round(v, 5), n=n)
                         ident = (key, mode, analysis, CLASSES[cls], mid)
-                        if ident in seen:                  # the same tool version in two evaluation files
+                        if ident in seen:                  # the same tool version in two evaluation files: the later --eval file supersedes
                             if seen[ident] != row:
-                                sys.exit(f'conflicting values for {ident}: {seen[ident]} vs {row}')
+                                print(f'note: {ident} superseded by a later --eval file', file=sys.stderr)
+                                metrics[metrics.index(seen[ident])] = row
+                                seen[ident] = row
                             continue
                         seen[ident] = row
                         metrics.append(row)

@@ -219,7 +219,7 @@ def test_vamos_old_reads_like_vamos_and_vamos_reference_allele_has_no_sequence(t
     alt = 'CAG' * 11
     p = vcf(tmp_path, [f'chr1\t101\t.\t{"C" * 29}\t{alt}\t.\t.\tEND=130\tGT\t0/1'])
     c = C.read_calls('vamos_old', p, CAT)['chr1-100-130']
-    assert c.lengths == [30, 33] and c.seqs is None
+    assert c.lengths == [29, 33] and c.seqs is None      # the reference allele is the REF string, whatever its length
 
 
 def test_negative_length_is_not_a_call_and_partial_haploid_genotype_is_consistent(tmp_path):
