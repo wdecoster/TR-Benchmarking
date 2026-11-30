@@ -140,7 +140,7 @@ def main():
                        input=dict(sample='HG002', data='GIAB EPI2ME 2025.01, sup basecalls, about 30x', truth='T2T HG002 v1.1 assembly'),
                        classes=dict(str='motif 1-6 bp', long='motif > 6 bp')),
         tools=sorted(tools.values(), key=lambda t: (t['tool'], t['version'])),
-        metric_defs=[dict(id=k, label=v[0], description=v[1], higher_is_better=v[2]) for k, v in METRICS.items()],
+        metric_defs=[dict(id=k, label=v[0], description=v[1], higher_is_better=v[2], **({'unit': 'bp'} if k == 'mean_edit_distance' else {})) for k, v in METRICS.items()],
         metrics=metrics, timing=timing, determinism=determinism, notes=a.notes)
     with open(a.out, 'w') as fh:
         json.dump(report, fh, indent=1)
