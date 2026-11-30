@@ -155,7 +155,7 @@ def _allele_seq(rec, a, locus, full=False) -> Optional[str]:
     the catalog interval exactly. This is only done when it can be checked: REF must span the interval, and the ALT must
     carry the same flank bases as REF (a tool that trims or changes its flanks gives None, never a silently shifted
     sequence). With `full` (vamos) the ALT sequence is the allele, and the reference allele is REF itself, but only when
-    the (fixed) REF is exactly the catalog interval (POS = interval start and len(REF) = interval length); otherwise it has none."""
+    the (fixed) REF has the length of the catalog interval (fix-vcf.py fetches exactly that interval, whatever POS convention the vamos version uses); otherwise it has none."""
     ref, alts = rec[3], rec[4].split(',') if rec[4] not in ('.', '') else []
     if a is None:                      # a missing allele of a partial call (./1): no sequence
         return None
@@ -168,7 +168,7 @@ def _allele_seq(rec, a, locus, full=False) -> Optional[str]:
     else:
         return None
     if full:
-        if a == 0 and not (int(rec[1]) == locus.start + 1 and len(ref) == locus.end - locus.start):
+        if a == 0 and len(ref) != locus.end - locus.start:      # fix-vcf.py fetches REF = the catalog interval; POS is 0- or 1-based by vamos version
             return None
         return s.upper()
     pos = int(rec[1])
