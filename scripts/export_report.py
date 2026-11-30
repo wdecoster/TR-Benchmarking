@@ -59,6 +59,7 @@ def main():
     ap.add_argument('--eval', nargs='+', required=True, metavar='MODE=FILE')
     ap.add_argument('--timing', nargs='*', default=[])
     ap.add_argument('--determinism')
+    ap.add_argument('--pathogenic', help='summarize_pathogenic.py output (aggregates of the pathogenic panel)')
     ap.add_argument('--notes', nargs='*', default=[])
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
@@ -120,6 +121,22 @@ def main():
                                     record_identical=r['record_identical'], loci_length_differs=r['n_loci_length_differs'],
                                     max_len_diff=r['max_len_diff'], lengths_assessed=not tool.startswith('vamos')))
 
+    pathogenic = None
+    if a.pathogenic:
+        rows = []
+        for r in json.load(open(a.pathogenic)):
+            tool = 'vamos' if r['tool'] == 'vamos_old' else r['tool']         # vamos 2.1.7 is the tool "vamos" at an older version
+            name, out, coi, legacy = TOOLS[tool]
+            rows.append(dict(tool=tool_key(tool, r['version']), label=name, version=r['version'], mode=r['mode'], coi=coi, legacy=legacy,
+                             paper_version=PAPER.get(tool) == r['version'] or (tool == 'vamos' and r['version'] == '2.1.7'),
+                             n_loci=r['n_loci'], n_called=r['n_called'], n_alleles=r['n_alleles'], within_10=r['within_10'], within_25=r['within_25']))
+        pathogenic = dict(
+            scope='27 samples of the Stevanovski 2022 panel (ONT adaptive sampling, R9), one known pathogenic expansion each, aligned by us; the truth is the molecular size '
+                  '(Southern blot or repeat-primed PCR), not an assembly',
+            rule='a molecular allele counts as matched if any called allele is within the tolerance of its size (or beyond a bound for lower/upper-bound sizes); '
+                 'a locus the tool does not report counts as wrong; the same loci and alleles are the denominator for every tool',
+            rows=sorted(rows, key=lambda r: (r['mode'], r['label'], r['version'])))
+
     def vkey(v):
         return [int(x) if x.isdigit() else x for x in v.replace('-', '.').split('.')]
     newest = {}
@@ -141,7 +158,7 @@ def main():
                        classes=dict(str='motif 1-6 bp', long='motif > 6 bp')),
         tools=sorted(tools.values(), key=lambda t: (t['tool'], t['version'])),
         metric_defs=[dict(id=k, label=v[0], description=v[1], higher_is_better=v[2], **({'unit': 'bp'} if k == 'mean_edit_distance' else {})) for k, v in METRICS.items()],
-        metrics=metrics, timing=timing, determinism=determinism, notes=a.notes)
+        metrics=metrics, timing=timing, determinism=determinism, pathogenic=pathogenic, notes=a.notes)
     with open(a.out, 'w') as fh:
         json.dump(report, fh, indent=1)
     print(f'{len(tools)} tool versions, {len(metrics)} metric rows -> {a.out}', file=sys.stderr)
