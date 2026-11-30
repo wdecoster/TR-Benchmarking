@@ -102,6 +102,8 @@ jobs:
             sha256: '774a5680a0c3b67368c0051f8ea9cf0ef65fb39530c5909f1018bdf59836b973'    # inquiSTR-linux-musl of the v0.28.4 release
           - version: '0.30.0'
             sha256: 'ddff3d6849ec87f4aa1e13550ba5b35f18b074a6b15f457beb4fb5fba30ecd8c'    # inquiSTR-linux-musl of the v0.30.0 release (matches the digest GitHub lists)
+          - version: '0.31.0'
+            sha256: '7f1ee9998a82a9aa75266529f941c82d0f741ac6e590e4e1c318c42d2fbd338c'    # inquiSTR-linux-musl of the v0.31.0 release (checked against the digest GitHub lists)
     steps:
       - uses: actions/checkout@v4
       - uses: docker/login-action@v3
