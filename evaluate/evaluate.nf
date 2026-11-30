@@ -6,7 +6,7 @@ nextflow.enable.dsl = 2
  * the truth has sequences): call rate and concordance per motif-length class, all-loci and no-homopolymer analyses.
  * One run evaluates every tool and version found under <results>/<mode>/ ; the JSON is what the dashboard export reads.
  *
- *   nextflow run evaluate/evaluate.nf -profile local -c conf/local/<site>.config \
+ *   nextflow run evaluate/evaluate.nf -c nextflow.config -profile local -c conf/local/<site>.config \
  *       --results <outdir> --mode default --truth <outdir>/inputs/truth/HG002.truth.tsv \
  *       --truth_seq <outdir>/inputs/truth/HG002.truth.seq.tsv --evaldir <outdir>/evaluation
  * Output: <evaldir>/evaluation.<mode>.<label>.{tsv,json}   (label = --label, default the sample)
