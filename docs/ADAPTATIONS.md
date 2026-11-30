@@ -89,6 +89,12 @@ The authors' `extract_pathogenic.py` keeps a VCF record only if its POS lies wit
 VCFs). `--overlap` (default off, the authors' rule unchanged) keeps every record whose REF overlaps the locus. Allele lengths are still the lengths of the
 REF/ALT strings, as in the authors' script (they include the flank bases of such tools).
 
+### A-pathogenic-5: inquiSTR and mahi-mahi lengths for the pathogenic panel (extract_pathogenic_lengths.py)
+The authors' script takes allele lengths from REF/ALT, which inquiSTR (REF `N`, ALT `<STR>`) and mahi-mahi (symbolic ALT) do not carry. `scripts/extract_pathogenic_lengths.py`
+takes them from FORMAT/FRB (inquiSTR) and FORMAT/BPCN (mahi-mahi; one value for a homozygous call, as in evaluate/calls.py), selects the record that overlaps the
+sample's known-expansion locus (as A-pathogenic-4) and writes the same columns, with NA sequences. mahi-mahi records with a filter (LowDepth, MotifBias) are used as
+calls and the filter is written in the last column. There are no published rows for these tools: only the comparison with the molecular sizes is possible.
+
 Known limits of A-eval-1 (open): `*` alleles are read as an empty repeat although they mean an upstream deletion; the 25 catalog loci in the pseudo-autosomal
 regions of chrX are scored as haploid against the maternal allele, as in the paper's script; `cooper` chooses the most common spanning sequence (ties arbitrary).
 
