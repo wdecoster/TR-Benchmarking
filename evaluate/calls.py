@@ -154,7 +154,8 @@ def _allele_seq(rec, a, locus, full=False) -> Optional[str]:
     different amounts). The same number of bases is cut from both ends of the ALT sequence, so that the allele covers
     the catalog interval exactly. This is only done when it can be checked: REF must span the interval, and the ALT must
     carry the same flank bases as REF (a tool that trims or changes its flanks gives None, never a silently shifted
-    sequence). With `full` (vamos) the ALT sequence is the allele; the vamos REF window is not reliable, so allele 0 has none."""
+    sequence). With `full` (vamos) the ALT sequence is the allele, and the reference allele is REF itself, but only when
+    the (fixed) REF is exactly the catalog interval (POS = interval start and len(REF) = interval length); otherwise it has none."""
     ref, alts = rec[3], rec[4].split(',') if rec[4] not in ('.', '') else []
     if a is None:                      # a missing allele of a partial call (./1): no sequence
         return None
@@ -167,7 +168,9 @@ def _allele_seq(rec, a, locus, full=False) -> Optional[str]:
     else:
         return None
     if full:
-        return None if a == 0 else s.upper()
+        if a == 0 and not (int(rec[1]) == locus.start + 1 and len(ref) == locus.end - locus.start):
+            return None
+        return s.upper()
     pos = int(rec[1])
     left, right = locus.start + 1 - pos, pos + len(ref) - 1 - locus.end
     if left < 0 or right < 0 or len(s) < left + right:

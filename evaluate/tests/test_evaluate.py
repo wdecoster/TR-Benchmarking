@@ -215,6 +215,13 @@ def test_flank_that_differs_from_ref_gives_no_sequence_and_is_counted(tmp_path):
     assert r['all']['n_seq_unavailable'] == 1 and r['all']['seq_exact_of_truth_loci'] == 0.0
 
 
+def test_vamos_reference_allele_takes_its_sequence_from_ref_when_ref_is_the_catalog_interval(tmp_path):
+    ref, alt = 'CAG' * 10, 'CAG' * 11
+    p = vcf(tmp_path, [f'chr1\t101\t.\t{ref}\t{alt}\t.\t.\tEND=130\tGT\t0/1'])
+    c = C.read_calls('vamos', p, CAT)['chr1-100-130']
+    assert c.seqs == [ref, alt]
+
+
 def test_vamos_old_reads_like_vamos_and_vamos_reference_allele_has_no_sequence(tmp_path):
     alt = 'CAG' * 11
     p = vcf(tmp_path, [f'chr1\t101\t.\t{"C" * 29}\t{alt}\t.\t.\tEND=130\tGT\t0/1'])

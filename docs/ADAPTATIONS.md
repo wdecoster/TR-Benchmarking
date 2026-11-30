@@ -79,8 +79,7 @@ The paper's `assembly_concordance.py` compares sequences only for six tools and 
 `cooper` call as the truth lengths (assembly contigs aligned with MAPQ >= 5 that span the locus, agreeing contigs only); (2) a called allele
 is cut to the catalog interval by removing the same number of flank bases from both ends of ALT as REF has beyond the interval; this is only done when REF spans the
 interval and ALT carries the same flank bases as REF, otherwise the allele has no sequence (reported as `n_seq_unavailable`, counted as wrong in
-`seq_exact_of_truth_loci`); vamos' ALT is taken whole and its reference allele has no sequence (the vamos 3.1.1 REF window is suspected to be shifted by
-one base, to be verified in fix-vcf.py); (3) edit distance is Levenshtein (Myers bit-parallel,
+`seq_exact_of_truth_loci`); vamos' ALT is taken whole and its reference allele is the fixed REF, used only when REF is exactly the catalog interval (POS = interval start, same length; since A-vamos-4 this holds for 3.0.x and 3.1.x; before it, 88% of vamos truth loci had no sequence); (3) edit distance is Levenshtein (Myers bit-parallel,
 no dependency), with the diploid haplotypes paired by the smaller total distance; (4) loci without a call count as wrong in `seq_exact_of_truth_loci`;
 (5) inquiSTR, mahi-mahi and straglr have no sequences: not applicable, never zero.
 
