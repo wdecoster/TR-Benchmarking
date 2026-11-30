@@ -133,7 +133,7 @@ def main():
         pathogenic = dict(
             scope='27 samples of the Stevanovski 2022 panel (ONT adaptive sampling, R9), one known pathogenic expansion each, aligned by us; the truth is the molecular size '
                   '(Southern blot or repeat-primed PCR), not an assembly',
-            rule='a molecular allele counts as matched if any called allele is within the tolerance of its size (or beyond a bound for lower/upper-bound sizes); '
+            rule='A molecular allele counts as matched if any called allele is within the tolerance of its size (or beyond a bound for lower/upper-bound sizes); '
                  'a locus the tool does not report counts as wrong; the same loci and alleles are the denominator for every tool',
             rows=sorted(rows, key=lambda r: (r['mode'], r['label'], r['version'])))
 
