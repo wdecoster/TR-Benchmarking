@@ -169,3 +169,6 @@ None at the moment. Suggestions are welcome as issues.
 See the issues in this fork. In short: the paper does not state hac vs sup basecalls for GIAB or the exact
 downsampling fractions; the HPRC sample metadata index used by `align_HPRC/` is no longer online; scripts that
 aggregate per-sample outputs into the figure inputs are not in the repository.
+
+## Disk use
+Nextflow keeps every task directory until it is told not to. The site config for megalon sets `cleanup = true` and uses the default per-run work directory (`./work` in the launch directory), so a successful run deletes its own intermediates and runs never delete each other's; a failed run keeps its work directory for debugging and `-resume` after a successful run is not possible (a new tool version is a new run anyway). The pathogenic panel is cut to the disease loci (A-pathogenic-6, `prepare/subset_pathogenic.nf`).

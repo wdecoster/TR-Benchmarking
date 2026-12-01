@@ -95,6 +95,15 @@ takes them from FORMAT/FRB (inquiSTR) and FORMAT/BPCN (mahi-mahi; one value for 
 sample's known-expansion locus (as A-pathogenic-4) and writes the same columns, with NA sequences. mahi-mahi records with a filter (LowDepth, MotifBias) are used as
 calls and the filter is written in the last column. There are no published rows for these tools: only the comparison with the molecular sizes is possible.
 
+### A-pathogenic-6: the panel is genotyped on CRAMs cut to the disease loci, with a disease-locus catalog
+The 27 CRAMs of the panel are whole sequencing runs (adaptive sampling, mostly off-target reads: about 12 GB each, 330 GB together) and the paper's workflow genotypes all
+43,009 catalog loci on them, although the panel results only use the 75 STRchive disease loci. Here (`prepare/subset_pathogenic.nf`) every CRAM is cut to the alignments that overlap a
+disease locus or 50 kb on each side (72 merged regions, 7.2 Mb), and the tools genotype only the 75 disease loci (`catalogs/pathogenic-loci.*`, the rows of the benchmark
+catalog that overlap the STRchive v2.15.0 loci, made by `scripts/make_pathogenic_catalog.py`; all 75 loci are in the benchmark catalog, in every tool's format). The 50 kb flank lets
+reads that span a long expansion be kept whole. Effect: a rerun per tool version takes minutes instead of about 14 h per mode, and the panel needs a few GB instead of 330 GB. Checked
+against the whole-CRAM, full-catalog results of the same tool versions per sample and tool: see the run log of 2026-12-01 (docs of the planning repo) for the comparison. Risk: a tool that
+uses read-wide statistics could change with the read set; the comparison is the test for that.
+
 Known limits of A-eval-1 (open): `*` alleles are read as an empty repeat although they mean an upstream deletion; the 25 catalog loci in the pseudo-autosomal
 regions of chrX are scored as haploid against the maternal allele, as in the paper's script; `cooper` chooses the most common spanning sequence (ties arbitrary).
 

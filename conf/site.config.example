@@ -8,4 +8,6 @@ executor {
     cpus   = 16        // total cores this run may use
     memory = '200 GB'
 }
-workDir = '/path/to/results/tr-benchmark/work'
+// work directory: the default (./work in the launch directory) keeps every run's intermediates apart. With `cleanup = true` a successful run
+// deletes its own work directory (several hundred GB per tool version otherwise); a failed run keeps it for debugging. -resume after a successful run is then not possible.
+cleanup = true
