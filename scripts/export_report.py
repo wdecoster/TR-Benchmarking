@@ -130,6 +130,15 @@ def main():
             rows.append(dict(tool=tool_key(tool, r['version']), label=name, version=r['version'], mode=r['mode'], coi=coi, legacy=legacy,
                              paper_version=PAPER.get(tool) == r['version'] or (tool == 'vamos' and r['version'] == '2.1.7'),
                              n_loci=r['n_loci'], n_called=r['n_called'], n_alleles=r['n_alleles'], within_10=r['within_10'], within_25=r['within_25']))
+        def vk(v):
+            return [int(x) if x.isdigit() else x for x in v.replace('-', '.').split('.')]
+        newest = {}
+        for r in rows:
+            tool = r['tool'].split('@')[0]
+            if tool not in newest or vk(r['version']) > vk(newest[tool]):
+                newest[tool] = r['version']
+        for r in rows:
+            r['latest'] = newest[r['tool'].split('@')[0]] == r['version']      # the newest version of the tool run on this panel
         pathogenic = dict(
             scope='27 samples of the Stevanovski 2022 panel (ONT adaptive sampling, R9), one known pathogenic expansion each, aligned by us; the truth is the molecular size '
                   '(Southern blot or repeat-primed PCR), not an assembly',
