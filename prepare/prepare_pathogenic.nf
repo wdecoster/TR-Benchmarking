@@ -16,11 +16,17 @@ nextflow.enable.dsl = 2
  *   nextflow run prepare/prepare_pathogenic.nf -profile local -c conf/local/<site>.config --outdir <results>/inputs
  */
 
+params.bed       = "${projectDir}/../catalogs/STRchive-disease-loci-v2.15.0.hg38.general.bed"      // disease loci of STRchive; the subset is these +- flank
+params.flank     = 50000
+params.container = 'community.wave.seqera.io/library/minimap2_samtools:b09096fc890429ce'   // samtools 1.23.1
 params.table   = "${projectDir}/pathogenic_runs.tsv"
 params.samples = null          // comma-separated subset; default all
 params.ref     = null
 params.outdir  = null
 params.align_threads = 16
+include { subset } from './subset_process.nf'
+
+params.subset = true          // cut every CRAM to the disease loci +- 50 kb right after the alignment and publish only that (A-pathogenic-6); false: publish the whole-run CRAM
 params.minimap2_container = 'community.wave.seqera.io/library/minimap2_samtools:b09096fc890429ce'   // minimap2 2.30, samtools 1.23.1 (nf-core module image)
 
 if (!params.ref || !params.outdir) error("--ref and --outdir are required")
@@ -52,9 +58,16 @@ workflow {
 
     aligned = align(downloaded, ref, fai)
 
-    aligned
-        .map { sample, karyotype, cram, crai -> "${params.outdir}/pathogenic/${cram.name}\t${karyotype}" }
-        .collectFile(name: 'pathogenic.samples.list', storeDir: params.outdir, newLine: true, sort: true)
+    if (params.subset) {
+        subset(aligned, ref, fai, file(params.bed, checkIfExists: true))
+        subset.out
+            .map { sample, karyotype, cram, crai -> "${params.outdir}/pathogenic_subset/${sample}.cram\t${karyotype}" }
+            .collectFile(name: 'pathogenic_subset.samples.list', storeDir: params.outdir, newLine: true, sort: true)
+    } else {
+        aligned
+            .map { sample, karyotype, cram, crai -> "${params.outdir}/pathogenic/${cram.name}\t${karyotype}" }
+            .collectFile(name: 'pathogenic.samples.list', storeDir: params.outdir, newLine: true, sort: true)
+    }
 }
 
 process download {
@@ -88,7 +101,7 @@ process align {
     cpus params.align_threads
     memory 48.GB
     maxForks 2        // two alignments at once (2 x 16 threads); the site config must allow it (executor.cpus)
-    publishDir "${params.outdir}/pathogenic", mode: 'copy'
+    publishDir "${params.outdir}/pathogenic", mode: 'copy', enabled: !params.subset      // the whole-run CRAM (about 12 GB each) is only kept with --subset false
 
     input:
     tuple val(sample), val(karyotype), path(fastqs)
