@@ -248,3 +248,14 @@ if __name__ == '__main__':      # runs without pytest: python3 tests/test_evalua
                 fn(pathlib.Path(d)) if inspect.signature(fn).parameters else fn()
             n += 1
     print(f'{n} tests passed')
+
+
+def test_sequence_close_allows_five_percent_edit_distance_per_allele():
+    cat = {'chr1-100-160': C.Locus('chr1', 100, 160, 'CAG'), 'chr1-200-260': C.Locus('chr1', 200, 260, 'CAG')}
+    ref = 'CAG' * 20                                                         # 60 bp
+    one_error = 'CAG' * 19 + 'CAA'                                          # 1 edit: 1.7 %
+    four_errors = 'CAA' * 4 + 'CAG' * 16                                    # 4 edits: 6.7 %
+    calls = {'chr1-100-160': C.Call([60, 60], '', [one_error, ref]), 'chr1-200-260': C.Call([60, 60], '', [four_errors, ref])}
+    truth = {'chr1-100-160': [ref, ref], 'chr1-200-260': [ref, ref]}
+    r = M.sequence_concordance(calls, truth, cat)['all']
+    assert r['seq_exact_of_truth_loci'] == 0.0 and r['seq_close_of_truth_loci'] == 0.5

@@ -44,6 +44,8 @@ METRICS = {
                           lambda r: r['MATCH'] + r['ONE-OFF']),
     'seq_exact_of_truth_loci': ('Exact sequence, all truth loci', 'Share of the loci with an assembly genotype where every called allele has exactly the assembly sequence. A locus without a call, or without a usable sequence, counts as wrong. Only tools that write allele sequences take part; the others have no value here.', True,
                                 lambda r: r.get('seq_exact_of_truth_loci')),
+    'seq_close_of_truth_loci': ('Sequence ≥ 95 % identical', 'Like the exact sequence share, but a locus also counts when every called allele differs from the assembly allele by at most 5 % of its length (edit distance), which tolerates a few sequence errors. A locus without a call, or without a usable sequence, counts as wrong.', True,
+                                lambda r: r.get('seq_close_of_truth_loci')),
     'mean_edit_distance': ('Mean edit distance', 'Mean edit distance (bp) between called and assembly allele sequences over the evaluated alleles. Only tools that write allele sequences take part.', False,
                            lambda r: r.get('mean_edit_distance')),
     'allele_gross_error': ('Gross errors', 'Share of called alleles more than one motif length away from the assembly allele (MISMATCH of the paper).', False,
@@ -90,7 +92,7 @@ def main():
                         if v is None:
                             continue                        # not applicable / not computable: a missing row, never a 0
                         n = (r['n_truth'] if mid == 'exact_of_truth_loci' else r['n_loci'] if mid == 'call_rate'
-                             else r['n_truth_seq'] if mid == 'seq_exact_of_truth_loci' else r['n_seq_eval'] if mid == 'mean_edit_distance' else r['n_eval'])
+                             else r['n_truth_seq'] if mid in ('seq_exact_of_truth_loci', 'seq_close_of_truth_loci') else r['n_seq_eval'] if mid == 'mean_edit_distance' else r['n_eval'])
                         row = dict(tool=key, mode=mode, analysis=analysis, **{'class': CLASSES[cls]}, metric=mid, value=round(v, 5), n=n)
                         ident = (key, mode, analysis, CLASSES[cls], mid)
                         if ident in seen:                  # the same tool version in two evaluation files: the later --eval file supersedes

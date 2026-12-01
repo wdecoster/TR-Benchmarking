@@ -161,6 +161,10 @@ def pair_sequences(tool: Sequence[str], truth: Sequence[str]) -> List[Tuple[int,
     return [(e, len(x), len(y)) for e, (x, y) in zip(ds, pairs)]
 
 
+# an allele counts as close when its edit distance to the assembly allele is at most this share of the longer of the two sequences (95 % identity)
+SEQ_CLOSE = 0.05
+
+
 def sequence_concordance(calls: Dict[str, Call], seq_truth: Dict[str, List[str]], catalog: Dict[str, Locus],
                          analysis: str = 'all_loci', has_sequences: Optional[bool] = None) -> Optional[Dict[str, dict]]:
     """Per motif class: how well the called allele sequences equal the assembly sequences. None for a tool without sequences.
@@ -172,6 +176,7 @@ def sequence_concordance(calls: Dict[str, Call], seq_truth: Dict[str, List[str]]
     seq_exact_alleles      fraction of compared alleles with edit distance 0
     seq_exact_genotype     fraction of the compared loci with every allele exact
     seq_exact_of_truth_loci  exact loci / n_truth_seq: a locus without a call counts as wrong
+    seq_close_of_truth_loci  the same with every allele within SEQ_CLOSE (5 %) edit distance of the longer sequence: a tolerance for a few sequence errors
     mean_edit_distance     mean edit distance per compared allele (bp)
     mean_norm_edit_distance  mean of edit distance / max(called length, assembly length) per compared allele
     """
@@ -182,7 +187,7 @@ def sequence_concordance(calls: Dict[str, Call], seq_truth: Dict[str, List[str]]
     keep = ANALYSES[analysis]
     out = {}
     for cls in ('STR', 'VNTR', 'all'):
-        n_truth = n_eval = n_alleles = n_exact_alleles = n_exact_loci = n_unavail = 0
+        n_truth = n_eval = n_alleles = n_exact_alleles = n_exact_loci = n_close_loci = n_unavail = 0
         ed_sum = 0
         norm_sum = 0.0
         for l in catalog.values():
@@ -206,10 +211,12 @@ def sequence_concordance(calls: Dict[str, Call], seq_truth: Dict[str, List[str]]
                 ed_sum += e
                 norm_sum += e / max(lx, ly, 1)
             n_exact_loci += all(e == 0 for e, _, _ in res)
+            n_close_loci += all(e <= SEQ_CLOSE * max(lx, ly, 1) for e, lx, ly in res)
         out[cls] = dict(n_truth_seq=n_truth, n_seq_eval=n_eval, n_seq_unavailable=n_unavail,
                         seq_exact_alleles=n_exact_alleles / n_alleles if n_alleles else None,
                         seq_exact_genotype=n_exact_loci / n_eval if n_eval else None,
                         seq_exact_of_truth_loci=n_exact_loci / n_truth if n_truth else None,
+                        seq_close_of_truth_loci=n_close_loci / n_truth if n_truth else None,
                         mean_edit_distance=ed_sum / n_alleles if n_alleles else None,
                         mean_norm_edit_distance=norm_sum / n_alleles if n_alleles else None)
     return out
