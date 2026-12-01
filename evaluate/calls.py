@@ -23,8 +23,8 @@ record are simply absent from the result.
 import gzip
 from typing import Dict, List, NamedTuple, Optional
 
-SEQ_TOOLS = ('atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'vamos')     # tools whose VCF carries the allele sequences
-TOOLS = ('atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'vamos', 'vamos_old')
+SEQ_TOOLS = ('abacus', 'atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'vamos')     # tools whose VCF carries the allele sequences
+TOOLS = ('abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'vamos', 'vamos_old')
 
 
 class Locus(NamedTuple):
@@ -112,8 +112,8 @@ def _key(tool: str, rec, info: Dict[str, str]) -> str:
     chrom, pos, id_ = rec[0], int(rec[1]), rec[2]
     if tool in ('strdust', 'longtr') and id_.count('-') == 2:
         return '-'.join(id_.split('-')[:3])
-    if tool == 'mahimahi':
-        return info['REPID']                        # the catalog's own locus ID
+    if tool in ('mahimahi', 'abacus'):
+        return info['LOCUSID'] if tool == 'abacus' else info['REPID']      # the catalog's own locus ID (abacus: the LocusId of its JSON catalog = our ID)
     if tool == 'medaka':
         return '_'.join(id_.split('_')[:3]).replace('_', '-')
     if tool == 'atarva':
@@ -222,6 +222,18 @@ def read_calls(tool: str, path: str, catalog: Dict[str, Locus], karyotype: str =
             flags = ','.join(flags)
             if gt is None:
                 calls[key] = Call(None, flags)
+                continue
+            if tool == 'abacus':
+                # one <CNV:TR> ALT per haplotype; INFO/CONS (--add-consensus-to-vcf) holds the consensus of each ALT allele over the
+                # catalog interval, in the order of the ALT alleles (GT 1/1: one consensus used twice; 1|2: two)
+                cons = [c.upper() for c in info.get('CONS', '').split(',')] if info.get('CONS') else []
+                if not cons or any(a is None or a < 1 or a > len(cons) for a in gt):
+                    calls[key] = Call(None, flags)
+                    continue
+                seqs_a = [cons[a - 1] for a in gt]
+                if karyotype == 'XY' and locus.chrom in HAPLOID_XY:
+                    seqs_a = seqs_a[:1]
+                calls[key] = Call([len(s) for s in seqs_a], flags, seqs_a)
                 continue
             lengths: Optional[List[Optional[int]]]
             field = {'strdust': 'FRB', 'inquistr': 'FRB', 'atarva': 'AL', 'mahimahi': 'BPCN'}.get(tool)

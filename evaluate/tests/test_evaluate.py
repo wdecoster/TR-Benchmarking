@@ -259,3 +259,16 @@ def test_sequence_close_allows_five_percent_edit_distance_per_allele():
     truth = {'chr1-100-160': [ref, ref], 'chr1-200-260': [ref, ref]}
     r = M.sequence_concordance(calls, truth, cat)['all']
     assert r['seq_exact_of_truth_loci'] == 0.0 and r['seq_close_of_truth_loci'] == 0.5
+
+
+def test_abacus_lengths_and_sequences_come_from_the_consensus_per_alt_allele(tmp_path):
+    ref, alt = 'CAG' * 10, 'CAG' * 11
+    het = f'chr1\t100\tAbacus.chr1-100-130.1\tC\t<CNV:TR>,<CNV:TR>\t.\tPASS\tSVLEN=30,30;CONS={ref},{alt};LOCUSID=chr1-100-130;REPID=chr1-100-130\tGT:PS\t1|2:100'
+    hom = f'chr1\t200\tAbacus.chr1-200-260.1\tC\t<CNV:TR>\t.\tPASS\tSVLEN=60;CONS={ref + ref};LOCUSID=chr1-200-260;REPID=chr1-200-260\tGT:PS\t1/1:.'
+    nocall = 'chr1\t300\tAbacus.chr1-300-330.1\tC\t.\t.\tNoReads\tLOCUSID=chr1-300-330\tGT\t./.'
+    cat = {'chr1-100-130': C.Locus('chr1', 100, 130, 'CAG'), 'chr1-200-260': C.Locus('chr1', 200, 260, 'CAG'), 'chr1-300-330': C.Locus('chr1', 300, 330, 'CAG')}
+    p = vcf(tmp_path, [het, hom, nocall])
+    r = C.read_calls('abacus', p, cat)
+    assert r['chr1-100-130'].lengths == [30, 33] and r['chr1-100-130'].seqs == [ref, alt]
+    assert r['chr1-200-260'].lengths == [60, 60] and r['chr1-200-260'].seqs == [ref + ref] * 2
+    assert r['chr1-300-330'].lengths is None
