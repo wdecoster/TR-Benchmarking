@@ -48,7 +48,7 @@ METRICS = {
                                 lambda r: r.get('seq_close_of_truth_loci')),
     'mean_edit_distance': ('Mean edit distance', 'Mean edit distance (bp) between called and assembly allele sequences over the evaluated alleles. Only tools that write allele sequences take part.', False,
                            lambda r: r.get('mean_edit_distance')),
-    'allele_gross_error': ('Off by more than one motif', 'Share of called alleles whose length differs from the assembly allele by more than the motif length (the MISMATCH class of the paper). The limit depends on the locus: 1 bp more for a mononucleotide repeat, 50 bp for a 50 bp motif.', False,
+    'allele_gross_error': ('Off by more than one motif', 'Share of called alleles whose length differs from the assembly allele by more than the motif length (2 bp or more for a mononucleotide repeat, more than 50 bp for a 50 bp motif).', False,
                            lambda r: r['MISMATCH']),
 }
 
