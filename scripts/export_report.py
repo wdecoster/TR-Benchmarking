@@ -20,14 +20,17 @@ from collections import defaultdict
 
 # tool -> (label, output kind, developed by the maintainer of this benchmark, legacy)
 TOOLS = {
-    'atarva': ('ATaRVa', 'sequence', False, False), 'inquistr': ('inquiSTR (phased)', 'length-only', True, False),
-    'inquistr_unphased': ('inquiSTR (unphased)', 'length-only', True, False), 'longtr': ('LongTR', 'sequence', False, False),
+    'atarva': ('ATaRVa', 'sequence', False, False), 'inquistr': ('inquiSTR (phased)', 'length-only', True, False),   # not exported: the dashboard shows the unphased setting only (SKIP_TOOLS)
+    'inquistr_unphased': ('inquiSTR', 'length-only', True, False), 'longtr': ('LongTR', 'sequence', False, False),
     'mahimahi': ('mahi-mahi', 'length-only', False, False), 'medaka': ('medaka tandem', 'sequence', False, False),
     'straglr': ('Straglr', 'length-only', False, True), 'strdust': ('STRdust', 'sequence', True, False),
     'strkit': ('STRkit', 'sequence', False, False), 'vamos': ('vamos', 'sequence', False, False),
 }
 # version sets of conf/versions_paper.config: the versions of the benchmark paper
 PAPER = {'atarva': '0.5.0', 'longtr': '1.2', 'medaka': '2.1.1', 'straglr': '1.5.5', 'strdust': '0.16.0', 'strkit': '0.24.2', 'vamos': '3.0.5'}
+
+# inquiSTR is shown with the setting its developer recommends (--unphased), under the name inquiSTR; the phased results stay in the repository
+SKIP_TOOLS = {'inquistr'}
 
 CLASSES = {'STR': 'str', 'VNTR': 'long', 'all': 'all'}
 # metric id -> (label, description, higher_is_better, how to compute from the evaluate.py numbers)
@@ -72,6 +75,8 @@ def main():
             sys.exit(f'--eval needs default=FILE or sensitive=FILE, got {spec}')
         for label, by_analysis in json.load(open(path)).items():
             tool, version = label.split(' ', 1)
+            if tool in SKIP_TOOLS:
+                continue
             key = tool_key(tool, version)
             name, out, coi, legacy = TOOLS[tool]
             t = tools.setdefault(key, dict(key=key, tool=tool, label=name, version=version, output=out, coi=coi, legacy=legacy,
@@ -109,7 +114,7 @@ def main():
                     rows[(r['tool'], r['version'])].append(float(r['wall_s']))
             sessions.append(path)
         runs = [dict(tool=tool_key(t, v), reps=len(w), wall_s=w, median_s=statistics.median(w), spread=round(max(w) / min(w), 3))
-                for (t, v), w in sorted(rows.items())]
+                for (t, v), w in sorted(rows.items()) if t not in SKIP_TOOLS]
         timing = dict(scope='chr20 of HG002, one thread, three repetitions, one laptop session', runs=runs)
 
     determinism = None
@@ -117,6 +122,8 @@ def main():
         determinism = []
         for label, r in json.load(open(a.determinism)).items():
             tool, version = label.split(' ', 1)
+            if tool in SKIP_TOOLS:
+                continue
             determinism.append(dict(tool=tool_key(tool, version), reps=r['n_reps'], loci=r['n_loci'],
                                     record_identical=r['record_identical'], loci_length_differs=r['n_loci_length_differs'],
                                     max_len_diff=r['max_len_diff'], lengths_assessed=not tool.startswith('vamos')))
@@ -125,6 +132,8 @@ def main():
     if a.pathogenic:
         rows = []
         for r in json.load(open(a.pathogenic)):
+            if r['tool'] in SKIP_TOOLS:
+                continue
             tool = 'vamos' if r['tool'] == 'vamos_old' else r['tool']         # vamos 2.1.7 is the tool "vamos" at an older version
             name, out, coi, legacy = TOOLS[tool]
             rows.append(dict(tool=tool_key(tool, r['version']), label=name, version=r['version'], mode=r['mode'], coi=coi, legacy=legacy,
