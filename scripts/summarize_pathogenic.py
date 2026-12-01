@@ -45,6 +45,8 @@ def main():
     ap.add_argument('--table', nargs='+', required=True, metavar='MODE=FILE')
     ap.add_argument('--versions', nargs='+', required=True, metavar='TOOL=VERSION',
                     help='table tool name -> version, e.g. atarva=0.5.0 vamos_old=2.1.7 (the tool column of the table is the key)')
+    ap.add_argument('--no-records', nargs='*', default=[], metavar='MODE:TOOL',
+                    help='tools that ran in that mode but wrote no record at any panel locus (they get a row with 0 genotypes and 0 matched alleles)')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     versions = dict(v.split('=', 1) for v in a.versions)
@@ -61,8 +63,9 @@ def main():
     if not panel:
         sys.exit('no rows')
     out = []
+    extra = [tuple(s.split(':', 1)) for s in a.no_records]
     for mode in sorted({m for m, *_ in rows}):
-        for tool in sorted({t for m, t, *_ in rows if m == mode}):
+        for tool in sorted({t for m, t, *_ in rows if m == mode} | {t for m, t in extra if m == mode}):
             have = {}
             for m, t, s, g, r in rows:
                 if m == mode and t == tool:
