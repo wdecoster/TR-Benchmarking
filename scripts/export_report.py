@@ -46,7 +46,7 @@ METRICS = {
                                 lambda r: r.get('seq_exact_of_truth_loci')),
     'mean_edit_distance': ('Mean edit distance', 'Mean edit distance (bp) between called and assembly allele sequences over the evaluated alleles. Only tools that write allele sequences take part.', False,
                            lambda r: r.get('mean_edit_distance')),
-    'allele_gross_error': ('Alleles off by more than a repeat unit', 'Share of called alleles more than one motif length away from the assembly allele (MISMATCH of the paper).', False,
+    'allele_gross_error': ('Gross errors', 'Share of called alleles more than one motif length away from the assembly allele (MISMATCH of the paper).', False,
                            lambda r: r['MISMATCH']),
 }
 
