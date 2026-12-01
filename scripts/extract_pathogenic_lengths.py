@@ -32,7 +32,7 @@ def vcf_files(root, tool):
 
 
 def lengths_of(fields, tool):
-    """Allele lengths of a record (None for a missing call). Missing values are NA."""
+    """Allele lengths of a record, the non-missing ones (None if there is none). A call with one allele (haploid chrX in a male, written 1/.) has one length, as the other tools' rows have."""
     fmt = dict(zip(fields[8].split(':'), fields[9].split(':')))
     gt = fmt.get('GT', '.')
     if gt in ('.', './.', '.|.'):
@@ -40,8 +40,8 @@ def lengths_of(fields, tool):
     vals = fmt.get(FIELD[tool], '.').split(',')
     if len(vals) == 1 and len(gt.replace('|', '/').split('/')) == 2:
         vals = vals * 2                                  # mahi-mahi: one value for a homozygous call
-    out = [int(v) if v.lstrip('-').isdigit() else None for v in vals]
-    return None if any(v is None for v in out) else out
+    out = [int(v) for v in vals if v.lstrip('-').isdigit()]    # a missing allele is dropped: inquiSTR writes `1/.` with one length for a haploid chrX call (male carrier)
+    return out or None
 
 
 def main():
