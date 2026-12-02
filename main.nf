@@ -23,6 +23,8 @@ params.ref        = null
 params.outdir     = null
 params.mode       = 'default'
 params.tools      = 'atarva,longtr,medaka,straglr,strdust,strkit,vamos'
+params.inquistr_bin   = ''    // experiments only: absolute path of another inquiSTR binary (visible inside the container), default: the one of the image
+params.inquistr_extra = ''    // experiments only: extra options for inquiSTR call
 params.threads    = 1          // the paper timed every tool single-threaded
 params.catalog_dir = "${projectDir}/catalogs"
 params.catalog    = 'benchmark-catalog-v2'
@@ -233,7 +235,7 @@ process inquistr {
     tuple val(tool), path("${sample}.inquistr.vcf")
 
     script:
-    TrCommands.script(tool, params.tool_versions[tool], [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive, haplotagged: params.haplotagged as boolean])
+    TrCommands.script(tool, params.tool_versions[tool], [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive, haplotagged: params.haplotagged as boolean, inquistr_bin: params.inquistr_bin, inquistr_extra: params.inquistr_extra])
 }
 
 process abacus {

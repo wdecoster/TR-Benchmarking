@@ -95,7 +95,7 @@ class TrCommands {
             // inquistr_unphased: the same version with --unphased on haplotagged input too (as the paper ran STRdust)
             def unphased = (tool == 'inquistr_unphased' || (a.haplotagged != null && !a.haplotagged)) ? '--unphased' : ''
             return """
-            inquiSTR call ${aln} -R ${catalog} --reference ${ref} -t ${cpus} --sample-name ${sample} ${haploid} ${extra} ${unphased} --vcf \\
+            ${a.inquistr_bin ?: 'inquiSTR'} call ${aln} -R ${catalog} --reference ${ref} -t ${cpus} --sample-name ${sample} ${haploid} ${extra} ${unphased} ${a.inquistr_extra ?: ''} --vcf \\
                 > ${sample}.inquistr.vcf ${TOOL_ERR}
             ${DECODE_CHECK}
             """.stripIndent()
