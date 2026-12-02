@@ -1,0 +1,74 @@
+# Runbook: keeping the benchmark current
+
+For whoever runs the benchmark (a person or an agent on the server). Everything below is a command in this repository; nothing depends on a laptop.
+Why things are done this way is in [ADAPTATIONS.md](ADAPTATIONS.md) (deviations from the tools' own documentation), [COMMANDS.md](COMMANDS.md) (what each tool is run with) and
+[FORK.md](FORK.md). The shared-server limits apply: at most about half the machine (40 of 80 cores), one launch at a time, previews first.
+
+## 0. Scope of the work
+Reads: `inputs/` (CRAMs, truth), this checkout. Writes: the results folder (`<results>/default|sensitive/<tool>/<version>/`, `evaluation/`, `inputs/`, `runs/`, `timing/`), the checkout
+(only `conf/` and docs for a release), nothing else. Network: GitHub, PyPI and the container registries (ghcr.io, quay.io, community.wave.seqera.io), and the NCBI/ENA download of the pathogenic panel.
+Nothing is published from here: the public report is generated as JSON and the website is updated by a person.
+
+## 1. When to run something
+A tool is rerun when its **major or minor** version differs from the one last benchmarked (`conf/versions_current.config`); patch releases are not rerun (exceptions are written down
+as adaptations, for example A-strdust-3). The versions last benchmarked are the ones in that file. For each tool, check the latest release (GitHub releases, PyPI, bioconda; the sources are
+in the `container:` lines of the file) and compare.
+
+New tool or new major/minor: continue below. Nothing new: stop.
+
+## 2. Prepare the new version
+1. Edit the tool's line in `conf/versions_current.config` (version, container). Tools without a bioconda image (ATaRVa, inquiSTR, STRdust, mahi-mahi) get an own image: add the version to the
+   matrix of `.github/workflows/containers.yml` with the sha256 of the release asset; the workflow builds, verifies and pushes it.
+2. Read the tool's changelog for changes of command line or output. A changed option or output format is an adaptation: change `lib/TrCommands.groovy`, document it in `ADAPTATIONS.md` (id, what, why,
+   evidence, effect) and `COMMANDS.md`. If the command is not the tool's documented default, say why.
+3. Smoke test on a small input before anything big: `main.nf` with `--tools <tool> --list <one sample> --catalog benchmark-catalog-v2` is too big; use the chr20 timing subset
+   (`timing.nf`, one replicate) or a 100-locus catalog. The task must produce a non-empty VCF with records; the decode check turns a silent empty output into an error. **Stop** if it fails and write down why.
+4. Commit and push `conf/` and docs. The checkout on the server is updated by `git pull` (no run may be active).
+
+## 3. HG002, both modes
+```
+nextflow run main.nf -profile local,current -c conf/local/<site>.config --list <results>/inputs/giab_sup.samples.list --tools <tool>[,<tool2>] [--mode sensitive]
+```
+- A separate run directory per launch, no `-resume` across `--mode` or tool changes (a resume across them takes everything from the cache).
+- Preview first (`-preview`); the job count should equal samples x tools.
+- Never name an output like an input file (Nextflow stages inputs as symlinks; an equal name truncates the original): see `prepare/subset_process.nf` for how the one place that needed it is guarded.
+- Defaults: 1 thread per task as in the paper; `--threads N` only for a tool whose timing is not part of the claim being made, and say so.
+Then evaluate: `nextflow run evaluate/evaluate.nf -c nextflow.config -profile local -c conf/local/<site>.config --results <results> --evaldir <results>/evaluation --truth <results>/inputs/truth/HG002.truth.tsv --truth_seq <results>/inputs/truth/HG002.truth.seq.tsv`
+(in a new run directory without `-resume`; a resume does not notice changed result folders).
+
+## 4. The pathogenic panel (27 samples, ONT R9 adaptive sampling; a separate, non-comparable data set)
+Inputs: `prepare/prepare_pathogenic.nf` downloads and aligns the samples and writes CRAMs cut to the disease loci +- 50 kb (`<results>/inputs/pathogenic_subset/`, list `inputs/pathogenic_subset.samples.list`);
+the full CRAMs are not kept (about 1.7 TB for the 27 otherwise). Run it only if the subset is missing.
+```
+nextflow run main.nf -profile local,current -c conf/local/<site>.config --catalog pathogenic-loci --haplotagged false --list <results>/inputs/pathogenic_subset.samples.list \
+    --tools <tool> --outdir <results>/pathogenic_subset [--mode sensitive]
+python scripts/pathogenic_summary.py --results <results>/pathogenic_subset --bed catalogs/STRchive-disease-loci-v2.15.0.hg38.general.bed \
+    --metadata scripts/metadata_pathogenic_sciadv.abm5386.tsv --out <results>/pathogenic_summary.json
+```
+`pathogenic_summary.py` extracts the known-expansion locus of every sample for every tool of the current version set, counts a locus without a call as wrong (the same 27 loci and 41 molecular allele sizes
+are the denominator for every tool), and writes aggregates only. A tool that wrote VCFs but no record at any panel locus gets a row with 0 genotypes; check why before publishing (a read-group or
+catalog problem looks the same as a failure of the tool). Rerun only the new tool; the other tools' folders stay. Expected: the same panel is used by every version, so rows of different versions are comparable.
+
+## 5. Timing and determinism
+Timing is the one step that needs a quiet machine: `timing.nf`, chr20, 3 shuffled replicates, one tool per task, performance profile, with the anchor tool (LongTR 1.2) in every session to show that
+sessions are comparable. A version without timing, or without a determinism result, has no point on the dashboard: the report is not published with a missing data point. Hardware that is shared at the
+moment (load from other users) invalidates the session: check `uptime` and the load log first.
+
+## 6. Report
+```
+python scripts/export_report.py --report-id <date> --commit <fork commit> --eval default=<default eval json> sensitive=<sensitive eval json> \
+    --timing <timing files> --determinism <file> --pathogenic <results>/pathogenic_summary.json --out <report>.json
+```
+Before it goes anywhere: (a) every tool in `versions_current.config` has an HG002 row in both modes, a timing, a determinism result and a pathogenic row; (b) no accuracy or call rate dropped by more than
+2 points compared with the previous version of the same tool without an explanation in the changelog or a bug found (look first for a bug of ours: an empty output, a catalog mismatch); (c) numbers in
+the text of the posts and the methods page still match. Then give the report to a person to publish.
+
+## 7. Record keeping
+Every launch, result and decision goes in the planning log the same day; adaptations in `ADAPTATIONS.md`. A tool developer who would run their tool differently opens an issue (DEVELOPERS.md); that is how
+we learn about settings, not a step of the routine. Tools that are our maintainer's own (STRdust, inquiSTR) follow exactly the same rules and are marked as such in the report.
+
+## 8. Stop and ask a person when
+- the smoke test fails, or a result looks like a bug in our code rather than the tool;
+- an adaptation is needed that changes how a tool is run;
+- a run would exceed the core budget or the disk limit;
+- anything would be deleted that is not an intermediate of our own runs (`work/`, run caches).

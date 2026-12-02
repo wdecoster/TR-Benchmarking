@@ -272,3 +272,19 @@ def test_abacus_lengths_and_sequences_come_from_the_consensus_per_alt_allele(tmp
     assert r['chr1-100-130'].lengths == [30, 33] and r['chr1-100-130'].seqs == [ref, alt]
     assert r['chr1-200-260'].lengths == [60, 60] and r['chr1-200-260'].seqs == [ref + ref] * 2
     assert r['chr1-300-330'].lengths is None
+
+
+def test_pathogenic_lengths_abacus():
+    """extract_pathogenic_lengths.py: abacus allele lengths are the lengths of INFO/CONS, indexed by GT."""
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'scripts'))
+    import extract_pathogenic_lengths as e
+    f = 'chr1 100 id T <CNV:TR>,<CNV:TR> . PASS SVLEN=5;CONS=ACGTA,ACGTACGT GT:DP 1|2:10'.split()
+    assert e.lengths_of(f, 'abacus') == [5, 8]
+    f[9] = '1/1:10'
+    assert e.lengths_of(f, 'abacus') == [5, 5]
+    f[9] = '1:10'                      # haploid
+    assert e.lengths_of(f, 'abacus') == [5]
+    f[9] = './.:0'
+    assert e.lengths_of(f, 'abacus') is None

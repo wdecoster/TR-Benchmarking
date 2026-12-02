@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_pathogenic import parse_bed_file, parse_metadata_file  # noqa: E402
 
-FIELD = {'inquistr': 'FRB', 'inquistr_unphased': 'FRB', 'mahimahi': 'BPCN'}
+FIELD = {'inquistr': 'FRB', 'inquistr_unphased': 'FRB', 'mahimahi': 'BPCN', 'abacus': 'CONS'}   # abacus: the length of INFO/CONS, one sequence per ALT allele
 
 
 def vcf_files(root, tool):
@@ -37,6 +37,12 @@ def lengths_of(fields, tool):
     gt = fmt.get('GT', '.')
     if gt in ('.', './.', '.|.'):
         return None
+    if tool == 'abacus':          # the allele sequences are INFO/CONS, indexed by the GT (1 = first ALT), as in evaluate/calls.py
+        info = dict(x.split('=', 1) for x in fields[7].split(';') if '=' in x)
+        cons = [c for c in info.get('CONS', '').split(',')]
+        idx = [int(g) for g in gt.replace('|', '/').split('/') if g.isdigit() and int(g) > 0]
+        out = [len(cons[i - 1]) for i in idx if i <= len(cons)]
+        return out or None
     vals = fmt.get(FIELD[tool], '.').split(',')
     if len(vals) == 1 and len(gt.replace('|', '/').split('/')) == 2:
         vals = vals * 2                                  # mahi-mahi: one value for a homozygous call
