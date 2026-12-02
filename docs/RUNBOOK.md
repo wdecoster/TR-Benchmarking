@@ -21,7 +21,7 @@ New tool or new major/minor: continue below. Nothing new: stop.
    matrix of `.github/workflows/containers.yml` with the sha256 of the release asset; the workflow builds, verifies and pushes it.
 2. Read the tool's changelog for changes of command line or output. A changed option or output format is an adaptation: change `lib/TrCommands.groovy`, document it in `ADAPTATIONS.md` (id, what, why,
    evidence, effect) and `COMMANDS.md`. If the command is not the tool's documented default, say why.
-3. Smoke test on a small input before anything big: `main.nf` with `--tools <tool> --list <one sample> --catalog benchmark-catalog-v2` is too big; use the chr20 timing subset
+3. Smoke test on a small input before anything big: the full catalog is too big for that; use the chr20 timing subset
    (`timing.nf`, one replicate) or a 100-locus catalog. The task must produce a non-empty VCF with records; the decode check turns a silent empty output into an error. **Stop** if it fails and write down why.
 4. Commit and push `conf/` and docs. The checkout on the server is updated by `git pull` (no run may be active).
 
@@ -38,7 +38,7 @@ Then evaluate: `nextflow run evaluate/evaluate.nf -c nextflow.config -profile lo
 
 ## 4. The pathogenic panel (27 samples, ONT R9 adaptive sampling; a separate, non-comparable data set)
 Inputs: `prepare/prepare_pathogenic.nf` downloads and aligns the samples and writes CRAMs cut to the disease loci +- 50 kb (`<results>/inputs/pathogenic_subset/`, list `inputs/pathogenic_subset.samples.list`);
-the full CRAMs are not kept (about 1.7 TB for the 27 otherwise). Run it only if the subset is missing.
+the full CRAMs are not kept (the whole-genome CRAMs of 27 samples are far larger). Run it only if the subset is missing.
 ```
 nextflow run main.nf -profile local,current -c conf/local/<site>.config --catalog pathogenic-loci --haplotagged false --list <results>/inputs/pathogenic_subset.samples.list \
     --tools <tool> --outdir <results>/pathogenic_subset [--mode sensitive]
