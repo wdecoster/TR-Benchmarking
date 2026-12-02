@@ -20,7 +20,7 @@ from collections import defaultdict
 
 # tool -> (label, output kind, developed by the maintainer of this benchmark, legacy)
 TOOLS = {
-    'atarva': ('ATaRVa', 'sequence', False, False), 'inquistr': ('inquiSTR (phased)', 'length-only', True, False),   # not exported: the dashboard shows the unphased setting only (SKIP_TOOLS)
+    'abacus': ('abacus', 'sequence', False, False), 'atarva': ('ATaRVa', 'sequence', False, False), 'inquistr': ('inquiSTR (phased)', 'length-only', True, False),   # not exported: the dashboard shows the unphased setting only (SKIP_TOOLS)
     'inquistr_unphased': ('inquiSTR', 'length-only', True, False), 'longtr': ('LongTR', 'sequence', False, False),
     'mahimahi': ('mahi-mahi', 'length-only', False, False), 'medaka': ('medaka tandem', 'sequence', False, False),
     'straglr': ('Straglr', 'length-only', False, True), 'strdust': ('STRdust', 'sequence', True, False),

@@ -23,6 +23,12 @@ which lowers the minimum read support to one read (the closest equivalent each t
 
 ## The commands (current versions, `conf/versions_current.config`)
 
+### abacus
+```
+abacus --bam alignment.cram --ref reference.fa --str-catalog catalog.abacus.json --vcf SAMPLE.abacus.vcf --sample-id SAMPLE --sex SEX --threads 1 --add-consensus-to-vcf
+```
+`catalog.abacus.json` is the benchmark catalog as `(MOTIF)*` per locus (`scripts/make_abacus_catalog.py`); `--add-consensus-to-vcf` writes the allele sequences that the evaluation reads. No HTML report. No separate sensitive mode.
+
 ### ATaRVa
 ```
 atarva genotype -t 1 -f reference.fa -b alignment.cram -r catalog.atarva.bed.gz --format cram --karyotype SEX -o SAMPLE.atarva.vcf

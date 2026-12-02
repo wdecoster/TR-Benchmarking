@@ -41,7 +41,7 @@ if (!(params.mode in ['default', 'sensitive'])) die("--mode must be 'default' or
 if (!params.version_set) die("choose a version profile: -profile ...,paper or ...,current")
 
 def selected = params.tools.tokenize(',')*.trim()
-def known = ['atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'vamos', 'vamos_old']
+def known = ['abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'vamos', 'vamos_old']
 selected.each { if (!(it in known)) die("unknown tool '${it}' (known: ${known.join(',')})") }
 selected.each { if (!params.tool_versions.containsKey(it)) die("tool '${it}' has no entry in version set '${params.version_set}'") }
 
@@ -83,6 +83,7 @@ workflow {
     refcache = (selected.any { it in TrCommands.NEEDS_REF_CACHE }) ? ref_cache(ref, fai) : null
 
     if (params.mosdepth) mosdepth(samples, ref, fai)
+    if ('abacus' in selected)    abacus(samples, ref, fai, file(cat('abacus.json')), refcache)
     if ('atarva' in selected)    atarva(samples, ref, fai, file(cat('atarva.bed.gz')), file(cat('atarva.bed.gz.tbi')), refcache)
     def inqTools = ['inquistr', 'inquistr_unphased'].findAll { it in selected }
     if (inqTools) inquistr(samples.combine(Channel.fromList(inqTools)), ref, fai, file(cat('strdust.bed')))   // one task per sample and variant
@@ -106,6 +107,7 @@ workflow {
         // (tool, sample, output): the sample is the output's file name without the tool's suffix
         def tag = { String tool, ch, String suffix -> ch.map { f -> tuple(tool, f.name.substring(0, f.name.length() - suffix.length()), f) } }
         def outs = Channel.empty()
+        if ('abacus' in selected)   outs = outs.mix(tag('abacus', abacus.out, '.abacus.vcf'))
         if ('atarva' in selected)   outs = outs.mix(tag('atarva', atarva.out, '.atarva.vcf'))
         if (inqTools)               outs = outs.mix(inquistr.out.map { t, f -> tuple(t, f.name.substring(0, f.name.length() - '.inquistr.vcf'.length()), f) })
         if ('longtr' in selected)   outs = outs.mix(tag('longtr', longtr.out, '.longTR.vcf.gz'))
@@ -232,6 +234,27 @@ process inquistr {
 
     script:
     TrCommands.script(tool, params.tool_versions[tool], [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive, haplotagged: params.haplotagged as boolean])
+}
+
+process abacus {
+    tag "${sample}"
+    container params.tool_versions.abacus.container
+    cpus params.threads
+    memory { 32.GB * task.attempt }
+    publishDir outFor('abacus'), mode: 'copy'
+
+    input:
+    tuple val(sample), path(aln), path(idx), val(karyotype)
+    path ref
+    path fai
+    path catalog
+    path refcache
+
+    output:
+    path "${sample}.abacus.vcf"
+
+    script:
+    TrCommands.script('abacus', params.tool_versions.abacus, [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive])
 }
 
 process mahimahi {

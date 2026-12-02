@@ -3,7 +3,7 @@
  * single process), so the benchmark and the timing runs execute exactly the same commands.
  *
  *   script(tool, v, a)
- *     tool: atarva, inquistr, inquistr_unphased, longtr, mahimahi, medaka, straglr, strdust, strkit, vamos, vamos_old
+ *     tool: abacus, atarva, inquistr, inquistr_unphased, longtr, mahimahi, medaka, straglr, strdust, strkit, vamos, vamos_old
  *     v:    the tool's entry in params.tool_versions (version, container, cmd, unphased, extra, ...)
  *     a:    sample, aln, ref, catalog, karyotype (XX/XY), cpus, sensitive (boolean),
  *           haplotagged (boolean, default true; mahi-mahi and inquiSTR refuse reads without HP tags unless told otherwise)
@@ -19,11 +19,12 @@ class TrCommands {
     static final String DECODE_CHECK = 'cat tool.err >&2; if grep -q "Failure to decode slice\\|Unable to fetch reference" tool.err; then echo "CRAM decoding failed (reference not found)" >&2; exit 1; fi'
 
     // which tools need ./ref_cache staged in the task directory
-    static final List<String> NEEDS_REF_CACHE = ['atarva', 'mahimahi', 'medaka', 'vamos', 'vamos_old']
+    static final List<String> NEEDS_REF_CACHE = ['abacus', 'atarva', 'mahimahi', 'medaka', 'vamos', 'vamos_old']
 
     // main output file (or directory) per tool, relative to the task directory
     static String output(String tool, String sample, boolean sensitive) {
         switch (tool) {
+            case 'abacus':  return "${sample}.abacus.vcf"
             case 'atarva':  return "${sample}.atarva.vcf"
             case 'inquistr':
             case 'inquistr_unphased': return "${sample}.inquistr.vcf"
@@ -42,6 +43,7 @@ class TrCommands {
     // catalog file suffix per tool (catalogs/<catalog>.<suffix>)
     static String catalogSuffix(String tool) {
         switch (tool) {
+            case 'abacus':  return 'abacus.json'
             case 'atarva':  return 'atarva.bed.gz'
             case 'inquistr':
             case 'inquistr_unphased': return 'strdust.bed'    // same BED layout (0-based start, motif, ID) as STRdust
@@ -62,6 +64,15 @@ class TrCommands {
         def cpus = a.cpus
         boolean sensitive = a.sensitive as boolean
         switch (tool) {
+
+        case 'abacus':
+            // --add-consensus-to-vcf: the allele sequences (INFO/CONS) are what the evaluation reads; no HTML report (43,009 loci)
+            return """
+            ${REF_ENV}
+            ${v.cmd} --bam ${aln} --ref ${ref} --str-catalog ${catalog} --vcf ${sample}.abacus.vcf --sample-id ${sample} --sex ${karyotype} \\
+                --threads ${cpus} --add-consensus-to-vcf ${TOOL_ERR}
+            ${DECODE_CHECK}
+            """.stripIndent()
 
         case 'atarva':
             def extra = sensitive ? '--min-reads 1' : ''
