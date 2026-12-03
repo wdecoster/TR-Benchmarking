@@ -25,6 +25,7 @@ params.mode       = 'default'
 params.tools      = 'atarva,longtr,medaka,straglr,strdust,strkit,vamos'
 params.inquistr_bin   = ''    // experiments only: absolute path of another inquiSTR binary (visible inside the container), default: the one of the image
 params.strdust_bin    = ''    // experiments only: absolute path of another STRdust binary (visible inside the container), default: the one of the image
+params.strdust_phased = false  // experiments only: run STRdust without --unphased (phased mode, needs HP tags)
 params.strdust_extra  = ''    // experiments only: extra options for STRdust
 params.inquistr_extra = ''    // experiments only: extra options for inquiSTR call
 params.threads    = 1          // the paper timed every tool single-threaded
@@ -342,7 +343,7 @@ process strdust {
     path "${sample}.strdust.sorted.vcf"
 
     script:
-    TrCommands.script('strdust', params.tool_versions.strdust, [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive, strdust_bin: params.strdust_bin, strdust_extra: params.strdust_extra])
+    TrCommands.script('strdust', params.tool_versions.strdust, [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive, strdust_bin: params.strdust_bin, strdust_extra: params.strdust_extra, strdust_phased: params.strdust_phased as boolean])
 }
 
 process strkit {
