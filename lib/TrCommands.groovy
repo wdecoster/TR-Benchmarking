@@ -158,8 +158,8 @@ class TrCommands {
             def haploid = (karyotype == 'XY') ? '--haploid chrX,chrY' : ''
             def extra = sensitive ? '--support 1' : ''
             return """
-            ${v.cmd} \\
-              -R ${catalog} ${v.unphased} ${extra} -t ${cpus} --sample ${sample} \\
+            ${a.strdust_bin ?: v.cmd} \\
+              -R ${catalog} ${v.unphased} ${extra} ${a.strdust_extra ?: ''} -t ${cpus} --sample ${sample} \\
               ${haploid} ${ref} ${aln} > ${sample}.strdust.vcf
 
             # same order as the original "sort -k1,1V -k2,2n" for chr1-22/X/Y/M (all the catalog has), written without
