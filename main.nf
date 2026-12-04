@@ -23,6 +23,7 @@ params.ref        = null
 params.outdir     = null
 params.mode       = 'default'
 params.tools      = 'atarva,longtr,medaka,straglr,strdust,strkit,vamos'
+params.inquistr_container = ''   // experiments only: another inquiSTR image than the one of the version set
 params.inquistr_bin   = ''    // experiments only: absolute path of another inquiSTR binary (visible inside the container), default: the one of the image
 params.strdust_bin    = ''    // experiments only: absolute path of another STRdust binary (visible inside the container), default: the one of the image
 params.strdust_phased = false  // experiments only: run STRdust without --unphased (phased mode, needs HP tags)
@@ -223,7 +224,7 @@ process evaluate_calls {
 
 process inquistr {
     tag "${sample}"
-    container { params.tool_versions[tool].container }
+    container { params.inquistr_container ?: params.tool_versions[tool].container }     // inquistr_container: experiments only (e.g. 0.31.0 next to 0.33.0)
     cpus params.threads
     memory { 16.GB * task.attempt }
     publishDir { outFor(tool) }, mode: 'copy'
