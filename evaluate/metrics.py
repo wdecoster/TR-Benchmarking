@@ -57,6 +57,8 @@ def concordance(calls: Dict[str, Call], truth: Dict[str, List[int]], catalog: Di
     n_eval            called loci that also have an assembly genotype; their alleles are compared
     <status>          fraction of compared alleles per status; also 'exact_genotype' (every allele MATCH, of the
                       evaluated loci) and 'mean_abs_diff' (bp)
+    within_1bp_of_truth_loci, within_3bp_of_truth_loci
+                      as exact_of_truth_loci, but every allele within 1 bp / 3 bp of the assembly allele
     n_truth, exact_of_truth_loci
                       loci with an assembly genotype, and the fraction of them with an exact genotype: loci without
                       a call count as wrong, so a tool cannot gain by skipping hard loci
@@ -66,7 +68,7 @@ def concordance(calls: Dict[str, Call], truth: Dict[str, List[int]], catalog: Di
     out = {}
     for cls in ('STR', 'VNTR', 'all'):
         loci = [l for l in catalog.values() if keep(l) and (cls == 'all' or l.motif_class == cls)]
-        n_rec = n_called = n_flagged = n_eval = n_alleles = n_exact = n_truth = 0
+        n_rec = n_called = n_flagged = n_eval = n_alleles = n_exact = n_truth = n_w1 = n_w3 = 0
         counts: Counter = Counter()
         abs_sum = 0
         for l in loci:
@@ -84,13 +86,17 @@ def concordance(calls: Dict[str, Call], truth: Dict[str, List[int]], catalog: Di
                 continue
             n_eval += 1
             sts = []
+            diffs = []
             for x, y in pair_alleles(c.lengths, t):
                 s = status(x - y, len(l.motif))
+                diffs.append(abs(x - y))
                 counts[s] += 1
                 abs_sum += abs(x - y)
                 n_alleles += 1
                 sts.append(s)
             n_exact += all(s == 'MATCH' for s in sts)
+            n_w1 += all(d <= 1 for d in diffs)
+            n_w3 += all(d <= 3 for d in diffs)
         n = len(loci)
         r = dict(n_loci=n, n_not_supported=sum(l.id in skip for l in loci), n_record=n_rec, n_called=n_called,
                  call_rate=n_called / n if n else None, n_flagged=n_flagged,
@@ -100,6 +106,8 @@ def concordance(calls: Dict[str, Call], truth: Dict[str, List[int]], catalog: Di
         r['exact_genotype'] = n_exact / n_eval if n_eval else None
         r['exact_of_truth_loci'] = n_exact / n_truth if n_truth else None
         r['mean_abs_diff'] = abs_sum / n_alleles if n_alleles else None
+        r['within_1bp_of_truth_loci'] = n_w1 / n_truth if n_truth else None     # every allele within 1 bp of the assembly allele; a locus without a call counts as wrong
+        r['within_3bp_of_truth_loci'] = n_w3 / n_truth if n_truth else None
         out[cls] = r
     return out
 

@@ -304,3 +304,22 @@ def test_inquistr_haploid_gt(tmp_path):
     cat = C.read_catalog(str(cat_bed))
     c = C.read_calls('inquistr', str(vcf), cat, 'XY')
     assert c['chrX-100-160'].lengths == [1344]
+
+
+def test_within_bp_of_truth_loci():
+    """within_1bp / within_3bp of truth loci: every allele within the tolerance; a locus without a call counts as wrong."""
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+    import calls as C
+    import metrics as M
+    loci = [C.Locus('chr1', 100 * i, 100 * i + 30, 'CAG') for i in range(1, 6)]
+    cat = {l.id: l for l in loci}
+    truth = {l.id: [30, 30] for l in loci}
+    ids = [l.id for l in loci]
+    calls = {ids[0]: C.Call([30, 30]), ids[1]: C.Call([31, 30]), ids[2]: C.Call([33, 30]), ids[3]: C.Call([40, 30])}   # the fifth has no record
+    r = M.concordance(calls, truth, cat)['all']
+    assert r['n_truth'] == 5
+    assert abs(r['exact_of_truth_loci'] - 1 / 5) < 1e-9
+    assert abs(r['within_1bp_of_truth_loci'] - 2 / 5) < 1e-9
+    assert abs(r['within_3bp_of_truth_loci'] - 3 / 5) < 1e-9
