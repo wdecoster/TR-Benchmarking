@@ -33,6 +33,7 @@ params.target_cov = 30
 params.seed       = 42
 params.decimals   = 3
 params.slice_pad  = null
+params.flowcell   = null    // use ONE flow cell only (e.g. PAW70337): the paper's pooling of two separately haplotagged flow cells gives inconsistent HP/PS tags (2026-12-04)
 params.catalog    = "${projectDir}/../catalogs/benchmark-catalog-v2.strkit.bed"
 params.ref        = null
 params.outdir     = null
@@ -41,6 +42,8 @@ params.samtools_container = 'quay.io/biocontainers/samtools:1.22.1--h96c455f_0'
 
 if (!params.ref || !params.outdir) error("--ref and --outdir are required")
 if (!(params.basecall in ['hac', 'sup'])) error("--basecall must be hac or sup")
+
+def fcSuffix = params.flowcell ? ".${params.flowcell}" : ''     // name of a single-flow-cell CRAM: <sample>.30x.<flowcell>.haplotagged.cram
 
 def baseUrl(sample) { "https://ont-open-data.s3.amazonaws.com/giab_2025.01/analysis/wf-human-variation/${params.basecall}/${sample}" }
 
@@ -55,7 +58,8 @@ workflow {
         .map { row ->
             // coverage per flow cell from the EPI2ME mosdepth summaries (small text files, read here because the
             // samtools container has no curl); fraction = target / sum, as the seed.fraction argument of samtools -s
-            def fcs = row.flowcells.tokenize(',')
+            def fcs = params.flowcell ? [params.flowcell as String] : row.flowcells.tokenize(',')
+            if (params.flowcell && !(params.flowcell in row.flowcells.tokenize(','))) error("${params.flowcell} is not a flow cell of ${row.sample}: ${row.flowcells}")
             def covs = fcs.collect { fc ->
                 def line = new URL("${baseUrl(row.sample)}/${fc}/output/SAMPLE.mosdepth.summary.txt").text.readLines().find { it.startsWith('total\t') }
                 if (!line) error("no total coverage for ${row.sample} ${fc}")
@@ -104,7 +108,7 @@ process giab_30x {
     path regions
 
     output:
-    tuple val(sample), val(karyotype), path("${sample}.30x.haplotagged.cram"), path("${sample}.30x.haplotagged.cram.crai"), emit: cram
+    tuple val(sample), val(karyotype), path("${sample}.30x${fcSuffix}.haplotagged.cram"), path("${sample}.30x${fcSuffix}.haplotagged.cram.crai"), emit: cram
     path "${sample}.coverage.tsv"
 
     script:
@@ -125,8 +129,8 @@ process giab_30x {
     samtools merge -@ ${task.cpus} --reference ${ref} -O CRAM -o merged.cram ${flowcells.collect { it + '.cram' }.join(' ')}
     samtools view -H merged.cram | sed -E '/^@SQ/s/\\tUR:[^\\t]*//' > header.sam
     samtools reheader -i header.sam merged.cram
-    mv merged.cram ${sample}.30x.haplotagged.cram
-    samtools index ${sample}.30x.haplotagged.cram
+    mv merged.cram ${sample}.30x${fcSuffix}.haplotagged.cram
+    samtools index ${sample}.30x${fcSuffix}.haplotagged.cram
     rm -f ${flowcells.collect { it + '.cram' }.join(' ')}
     """
 }
