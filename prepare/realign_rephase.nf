@@ -277,7 +277,7 @@ process merge_all {
     else
         extra=
     fi
-    samtools merge -@ ${task.cpus} --reference ${ref} -O CRAM -o ${params.name}.realigned.rephased.cram ${tagged} \$extra
+    samtools merge -c -p -@ ${task.cpus} --reference ${ref} -O CRAM -o ${params.name}.realigned.rephased.cram ${tagged} \$extra     # -c -p: equal @RG / @PG lines of the per-chromosome files are combined (without -c each piece got its own renamed read group)
     samtools index ${params.name}.realigned.rephased.cram
     # no alignment may be lost between the realigned CRAM and the final one (genome-wide runs; a --region test only keeps one chromosome)
     if [ -z "${reg ?: ''}" ]; then
