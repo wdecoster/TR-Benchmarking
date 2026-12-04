@@ -279,6 +279,13 @@ process merge_all {
     fi
     samtools merge -@ ${task.cpus} --reference ${ref} -O CRAM -o ${params.name}.realigned.rephased.cram ${tagged} \$extra
     samtools index ${params.name}.realigned.rephased.cram
+    # no alignment may be lost between the realigned CRAM and the final one (genome-wide runs; a --region test only keeps one chromosome)
+    if [ -z "${reg ?: ''}" ]; then
+        n_a=\$(samtools view -c -@ 4 -T ${ref} ${cram})
+        n_b=\$(samtools view -c -@ 4 -T ${ref} ${params.name}.realigned.rephased.cram)
+        echo "alignments realigned \$n_a, final \$n_b" >&2
+        [ "\$n_a" = "\$n_b" ] || { echo "alignments lost in phasing/tagging: \$n_a -> \$n_b" >&2; exit 1; }
+    fi
     """
 }
 
