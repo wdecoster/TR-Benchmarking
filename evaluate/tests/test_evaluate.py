@@ -288,3 +288,19 @@ def test_pathogenic_lengths_abacus():
     assert e.lengths_of(f, 'abacus') == [5]
     f[9] = './.:0'
     assert e.lengths_of(f, 'abacus') is None
+
+
+def test_inquistr_haploid_gt(tmp_path):
+    """inquiSTR >= 0.32 writes a haploid GT ('1') with one FRB value for chrX of a male sample; the call has one allele."""
+    cat_bed = tmp_path / 'cat.bed'
+    cat_bed.write_text('chrX\t100\t160\tCGG\tchrX-100-160\n')
+    vcf = tmp_path / 's.vcf'
+    vcf.write_text('##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n'
+                   'chrX\t101\t.\tN\t<STR>\t.\t.\tEND=160;SVTYPE=STR;SVLEN=1282\tGT:RB:FRB:SUPPORT:DP\t1:1282:1344:4:4\n')
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+    import calls as C
+    cat = C.read_catalog(str(cat_bed))
+    c = C.read_calls('inquistr', str(vcf), cat, 'XY')
+    assert c['chrX-100-160'].lengths == [1344]
