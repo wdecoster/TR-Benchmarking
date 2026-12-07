@@ -35,11 +35,11 @@ atarva genotype -t 1 -f reference.fa -b alignment.cram -r catalog.atarva.bed.gz 
 ```
 *sensitive:* adds `--min-reads 1`.
 
-### inquiSTR (run unphased)
+### inquiSTR (run phased)
 ```
-inquiSTR call alignment.cram -R catalog.strdust.bed --reference reference.fa -t 1 --sample-name SAMPLE [--haploid chrX,chrY] --unphased --vcf > SAMPLE.inquistr.vcf
+inquiSTR call alignment.cram -R catalog.strdust.bed --reference reference.fa -t 1 --sample-name SAMPLE [--haploid chrX,chrY] --vcf > SAMPLE.inquistr.vcf
 ```
-`--haploid chrX,chrY` is added for samples with karyotype XY. `--unphased` is the setting the developer recommends; the phased mode is not shown on the dashboard.
+`--haploid chrX,chrY` is added for samples with karyotype XY. The input is haplotagged (HP/PS tags), so the default phased mode is used and shown on the dashboard. The unphased mode (`--unphased`, `inquistr_unphased` in the pipeline) is also run and kept in the results but not shown: on the single-flow-cell input, where the HP/PS tags are consistent, phased inquiSTR 0.33.0 has the higher exact-genotype share (97.1 vs 96.1 %). Earlier "unphased is better" results came from a pooled two-flow-cell input with inconsistent tags.
 *sensitive:* adds `--support 1`.
 
 ### LongTR

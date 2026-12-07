@@ -9,7 +9,7 @@ no per-locus rows, no calls, no server paths.
       --timing timing_chr20_<session>.tsv --determinism replicate_agreement.json --out report_2026-11-28.json
 
 --eval MODE=FILE      evaluate.py --json output (tool version -> analysis -> class -> metrics); repeat for several files
---timing FILE         timing table of timing.nf for one session (rows: tool, version, rep, wall_s); the first --timing is the reference session
+--timing FILE         timing table of timing.nf for one session (rows: tool, version, rep, wall_s); a tool version is timed in the first --timing session that has it
 --determinism FILE    evaluate/replicate_agreement.py --json output
 """
 import argparse
@@ -20,8 +20,8 @@ from collections import defaultdict
 
 # tool -> (label, output kind, developed by the maintainer of this benchmark, legacy)
 TOOLS = {
-    'abacus': ('abacus', 'sequence', False, False), 'atarva': ('ATaRVa', 'sequence', False, False), 'inquistr': ('inquiSTR (phased)', 'length-only', True, False),   # not exported: the dashboard shows the unphased setting only (SKIP_TOOLS)
-    'inquistr_unphased': ('inquiSTR', 'length-only', True, False), 'longtr': ('LongTR', 'sequence', False, False),
+    'abacus': ('abacus', 'sequence', False, False), 'atarva': ('ATaRVa', 'sequence', False, False), 'inquistr': ('inquiSTR', 'length-only', True, False),   # the unphased mode is not exported (SKIP_TOOLS)
+    'inquistr_unphased': ('inquiSTR (unphased)', 'length-only', True, False), 'longtr': ('LongTR', 'sequence', False, False),
     'mahimahi': ('mahi-mahi', 'length-only', False, False), 'medaka': ('medaka tandem', 'sequence', False, False),
     'straglr': ('Straglr', 'length-only', False, True), 'strdust': ('STRdust', 'sequence', True, False),
     'strkit': ('STRkit', 'sequence', False, False), 'vamos': ('vamos', 'sequence', False, False),
@@ -29,8 +29,10 @@ TOOLS = {
 # version sets of conf/versions_paper.config: the versions of the benchmark paper
 PAPER = {'atarva': '0.5.0', 'longtr': '1.2', 'medaka': '2.1.1', 'straglr': '1.5.5', 'strdust': '0.16.0', 'strkit': '0.24.2', 'vamos': '3.0.5'}
 
-# inquiSTR is shown with the setting its developer recommends (--unphased), under the name inquiSTR; the phased results stay in the repository
-SKIP_TOOLS = {'inquistr'}
+# inquiSTR is shown with the setting that is better on the single-flow-cell input (phased, 2026-12-07; the pooled input's inconsistent HP/PS tags had made unphased look better), under the name inquiSTR; the unphased results stay in the repository
+SKIP_TOOLS = {'inquistr_unphased'}
+# versions that were timed as an extra and are not on the dashboard (inquiSTR 0.31.0: timed in the 2026-12-05 session next to 0.33.0)
+SKIP_VERSIONS = {('inquistr', '0.31.0')}
 
 CLASSES = {'STR': 'str', 'VNTR': 'long', 'all': 'all'}
 # metric id -> (label, description, higher_is_better, how to compute from the evaluate.py numbers)
@@ -108,23 +110,26 @@ def main():
     if a.timing:
         rows = defaultdict(list)
         sessions = []
-        for path in a.timing[:1]:                          # the first --timing is the reference session; the others are ignored
+        for path in a.timing:                              # a tool version is timed in the first session that has it (later sessions add versions, e.g. the anchor is not pooled)
             with open(path) as fh:
                 head = fh.readline().rstrip('\n').split('\t')
+                new = defaultdict(list)
                 for line in fh:
                     r = dict(zip(head, line.rstrip('\n').split('\t')))
-                    rows[(r['tool'], r['version'])].append(float(r['wall_s']))
+                    new[(r['tool'], r['version'])].append(float(r['wall_s']))
+            for key, w in new.items():
+                rows.setdefault(key, w)
             sessions.append(path)
         runs = [dict(tool=tool_key(t, v), reps=len(w), wall_s=w, median_s=statistics.median(w), spread=round(max(w) / min(w), 3))
-                for (t, v), w in sorted(rows.items()) if t not in SKIP_TOOLS]
-        timing = dict(scope='chr20 of HG002, one thread, three repetitions, one laptop session', runs=runs)
+                for (t, v), w in sorted(rows.items()) if t not in SKIP_TOOLS and (t, v) not in SKIP_VERSIONS]
+        timing = dict(scope='chr20 of HG002, one thread, three repetitions, one laptop (several sessions, same protocol)', runs=runs)
 
     determinism = None
     if a.determinism:
         determinism = []
         for label, r in json.load(open(a.determinism)).items():
             tool, version = label.split(' ', 1)
-            if tool in SKIP_TOOLS:
+            if tool in SKIP_TOOLS or (tool, version) in SKIP_VERSIONS:
                 continue
             determinism.append(dict(tool=tool_key(tool, version), reps=r['n_reps'], loci=r['n_loci'],
                                     record_identical=r['record_identical'], loci_length_differs=r['n_loci_length_differs'],
@@ -174,7 +179,7 @@ def main():
                        catalog=dict(id='benchmark-catalog-v2', loci=43009,
                                     description='the benchmark paper\'s catalog: isolated loci sampled from TRExplorer (up to 1,000 per motif size) plus STRchive disease loci; not genome-wide'),
                        reference='GRCh38 no-alt',
-                       input=dict(sample='HG002', data='GIAB EPI2ME 2025.01, sup basecalls, about 30x', truth='T2T HG002 v1.1 assembly'),
+                       input=dict(sample='HG002', data='ONT R10 sup basecalls, one flow cell (PAW70337), about 30x, realigned with minimap2 (-x lr:hq) and re-phased (DeepVariant + LongPhase)', truth='T2T HG002 v1.1 assembly'),
                        classes=dict(str='motif 1-6 bp', long='motif > 6 bp')),
         tools=sorted(tools.values(), key=lambda t: (t['tool'], t['version'])),
         metric_defs=[dict(id=k, label=v[0], description=v[1], higher_is_better=v[2], **({'unit': 'bp'} if k == 'mean_edit_distance' else {})) for k, v in METRICS.items()],
