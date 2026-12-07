@@ -24,7 +24,7 @@ OUTPUTS = {
     'atarva': '{sample}.atarva.vcf', 'inquistr': '{sample}.inquistr.vcf', 'inquistr_unphased': '{sample}.inquistr.vcf',
     'longtr': '{sample}.longTR.vcf.gz', 'mahimahi': '{sample}.mahimahi/{sample}.vcf',
     'medaka': '{sample}.medaka.vcf/medaka_to_ref.TR.vcf', 'straglr': '{sample}.vcf', 'strdust': '{sample}.strdust.sorted.vcf',
-    'strkit': '{sample}.strkit.vcf', 'vamos': '{sample}.vamos.fixed.vcf',
+    'strkit': '{sample}.strkit.vcf', 'treat': '{sample}.treat/sample.vcf.gz', 'vamos': '{sample}.vamos.fixed.vcf',
 }
 
 

@@ -20,11 +20,13 @@ on how much flanking sequence a tool puts in REF (strkit and vamos shift the anc
 Records without a usable genotype are returned as `None` (a record exists, the tool made no call). Loci without a
 record are simply absent from the result.
 """
+import glob
 import gzip
+import os
 from typing import Dict, List, NamedTuple, Optional
 
-SEQ_TOOLS = ('abacus', 'atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'vamos')     # tools whose VCF carries the allele sequences
-TOOLS = ('abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'vamos', 'vamos_old')
+SEQ_TOOLS = ('abacus', 'atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'treat', 'vamos')     # tools whose VCF carries the allele sequences
+TOOLS = ('abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'treat', 'vamos', 'vamos_old')
 
 
 class Locus(NamedTuple):
@@ -183,6 +185,60 @@ def _allele_seq(rec, a, locus, full=False) -> Optional[str]:
 HAPLOID_XY = ('chrX', 'chrY')
 
 
+TREAT_WINDOW = 20      # TREAT assembly mode (otter) pads every region by -wAss (default 20) on both sides in its FASTA
+
+
+def _read_treat(path: str, catalog: Dict[str, Locus], karyotype: str) -> Dict[str, Call]:
+    """TREAT (assembly mode). Its VCF is not a standard VCF (FORMAT keys and values are separated by ';', not ':'; genotypes are
+    written as 0|0 whatever the alleles; `GT_LEN` is the catalog length + 1 because TREAT reads the BED start as 1-based), so the calls
+    are taken from the assembled sequences that otter writes next to the VCF (`otter_local_asm/<chrom>.fa`, header
+    `<chrom>.fa#<region>#<allele index>#...`): the sequence over the catalog interval is the assembled sequence without the
+    TREAT_WINDOW bases of padding on both sides. A region with one assembled allele is a homozygous call (the same sequence twice);
+    the VCF supplies the region (ID column, `chr:start-end` = the catalog locus) and the QC status (PASS or NO_ASSEMBLY).
+    Needs the run's `-wAss` to equal TREAT_WINDOW (the default). See docs/ADAPTATIONS.md (A-treat-1).
+    """
+    asm: Dict[str, Dict[int, str]] = {}
+    for fa in glob.glob(os.path.join(os.path.dirname(os.path.abspath(path)), 'otter_local_asm', '*.fa')):
+        region = None
+        with open(fa) as fh:
+            for line in fh:
+                line = line.rstrip('\n')
+                if line.startswith('>'):
+                    parts = line[1:].split('#')
+                    region = parts[1]
+                    asm.setdefault(region, {})[int(parts[2])] = ''
+                    idx = int(parts[2])
+                elif region:
+                    asm[region][idx] += line.upper()
+    calls: Dict[str, Call] = {}
+    n_rec = 0
+    with _open(path) as fh:
+        for line in fh:
+            if line.startswith('#'):
+                continue
+            n_rec += 1
+            rec = line.rstrip('\n').split('\t')
+            chrom, region = rec[0], rec[2]
+            start, end = region.split(':')[1].split('-')
+            key = f'{chrom}-{start}-{end}'
+            if key not in catalog:
+                continue
+            fmt = dict(zip(rec[8].split(';'), rec[9].split(';')))
+            alleles = asm.get(region, {})
+            if fmt.get('QC') != 'PASS' or not alleles:
+                calls[key] = Call(None, fmt.get('QC', ''))
+                continue
+            trimmed = [alleles[i][TREAT_WINDOW:len(alleles[i]) - TREAT_WINDOW] for i in sorted(alleles)]
+            if len(trimmed) == 1:
+                trimmed = trimmed * 2
+            if karyotype == 'XY' and catalog[key].chrom in HAPLOID_XY:
+                trimmed = trimmed[:1]
+            calls[key] = Call([len(x) for x in trimmed], '', trimmed)
+    if n_rec and len(calls) < n_rec / 2:
+        raise ValueError(f'{path}: only {len(calls)} of {n_rec} records are catalog loci for treat')
+    return calls
+
+
 def read_calls(tool: str, path: str, catalog: Dict[str, Locus], karyotype: str = 'XY') -> Dict[str, Call]:
     """Calls of one VCF, keyed by catalog locus ID. Records of loci that are not in the catalog are ignored, but
     at least half of the records must be in it (a different key scheme would otherwise read as "no calls").
@@ -194,6 +250,8 @@ def read_calls(tool: str, path: str, catalog: Dict[str, Locus], karyotype: str =
     """
     if tool not in TOOLS:
         raise ValueError(f'unknown tool {tool}')
+    if tool == 'treat':
+        return _read_treat(path, catalog, karyotype)
     tool = {'inquistr_unphased': 'inquistr', 'vamos_old': 'vamos'}.get(tool, tool)      # same output format (vamos 2.1.7 next to 3.x)
     calls: Dict[str, Call] = {}
     n_rec = 0
