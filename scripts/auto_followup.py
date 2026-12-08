@@ -46,6 +46,7 @@ HG002_LIST = f'{D}/results_stageB/arm/stageB.study.samples.list'
 PANEL_LIST = f'{D}/inputs/pathogenic_subset.samples.list'
 SMOKE_CRAM = f'{D}/results_stageB/timing_input/HG002.30x.PAW70337.realigned.rephased.chr20.cram'
 TRUTH, TRUTH_SEQ = f'{D}/inputs/truth/HG002.truth.tsv', f'{D}/inputs/truth/HG002.truth.seq.tsv'
+HG002_SAMPLE = 'HG002.30x.PAW70337.realigned.rephased'
 GATE_METRICS = ['call_rate', 'exact_of_truth_loci', 'allele_exact']
 
 
@@ -197,9 +198,11 @@ def latest_published():
 
 
 def gates(workdir, tool, old_version, version):
-    ev = glob.glob(f'{workdir}/hg002/evaluation/default/*.{tool}.{version}.eval.json')
+    ev = glob.glob(f'{workdir}/hg002/evaluation/evaluation.default.*.json')
     if len(ev) != 1:
         raise Stop('failed', 'gates', f'expected one HG002 evaluation file, found {len(ev)}')
+    if f'{tool} {version}' not in json.load(open(ev[0])):
+        raise Stop('failed', 'gates', 'the HG002 evaluation has no entry for the new version')
     panel = f'{workdir}/panel/pathogenic_summary.json'
     if not os.path.exists(panel):
         raise Stop('failed', 'gates', 'panel summary missing')
@@ -237,12 +240,20 @@ def gates(workdir, tool, old_version, version):
 
 
 # ---------------------------------------------------------------- one tool
-def follow_up(row, bench_line, dry):
+def follow_up(row, bench_line, dry, restart=False):
     tool, version, old = row['tool'], row['latest'], row['benchmarked']
     workdir = f'{D}/auto/{tool}-{version}'
     print(f'{tool}: {old} -> {version}')
     state = lambda s, step, msg, **kw: write_status(workdir, tool, version, s, step, msg, dry=dry, **kw)
     try:
+        if restart and not dry:
+            ts = datetime.now().strftime('%Y%m%d-%H%M%S')
+            for sub in ('fork',):
+                if os.path.isdir(f'{workdir}/{sub}'):
+                    os.rename(f'{workdir}/{sub}', f'{workdir}/{sub}.old-{ts}')
+            for d in glob.glob(f'{workdir}/steps/*'):
+                if os.path.isdir(d) and not os.path.exists(f'{d}/done') and '.old-' not in d:
+                    os.rename(d, f'{d}.old-{ts}')
         old_container = re.search(r"container:\s*'([^']+)'", bench_line).group(1)
         state('running', 'resolve', 'looking for the container')
         container = resolve_container(old_container, version)
@@ -260,8 +271,7 @@ def follow_up(row, bench_line, dry):
             open(smoke_list, 'w').write(f'{SMOKE_CRAM}\tXY\n')
         steps = [
             ('smoke', f'{workdir}/smoke/out', ['--tools', tool, '--list', smoke_list]),
-            ('hg002', f'{workdir}/hg002', ['--tools', tool, '--list', HG002_LIST, '--truth', TRUTH, '--truth_seq', TRUTH_SEQ,
-                                           '--truth_sample', 'HG002.30x.PAW70337.realigned.rephased']),
+            ('hg002', f'{workdir}/hg002', ['--tools', tool, '--list', HG002_LIST]),
             ('panel_default', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-flank50', '--list', PANEL_LIST]),
             ('panel_sensitive', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-flank50', '--list', PANEL_LIST,
                                                        '--mode', 'sensitive']),
@@ -272,6 +282,11 @@ def follow_up(row, bench_line, dry):
             if name == 'smoke' and not dry:
                 n = check_smoke(out, tool, version)
                 print(f'  smoke ok: {n} records')
+            if name == 'hg002':        # the documented separate evaluation (RUNBOOK 3); main.nf's in-run --truth evaluation is not used
+                state('running', 'hg002_eval', 'step hg002_eval')
+                nextflow(workdir, 'hg002_eval', [f'{fork}/evaluate/evaluate.nf', '-c', f'{fork}/nextflow.config', '-profile', 'local', '-c', f'{fork}/conf/local/megalon.config',
+                                                 '-c', f'{workdir}/cores.config', '--results', out, '--mode', 'default', '--sample', HG002_SAMPLE, '--karyotype', 'XY',
+                                                 '--truth', TRUTH, '--truth_seq', TRUTH_SEQ, '--evaldir', f'{out}/evaluation'], dry)
         if dry:
             print('  [dry-run] then: pathogenic_summary.py, gates against the latest published report')
             return
@@ -299,6 +314,7 @@ def main():
     ap.add_argument('--dry-run', action='store_true', help='resolve containers and print the commands; start and write nothing')
     ap.add_argument('--tool')
     ap.add_argument('--force', action='store_true', help='with --tool: run that tool at its benchmarked version (a test of the chain: the gates then compare the rerun with its own published numbers)')
+    ap.add_argument('--restart', action='store_true', help='with --tool: continue a stopped tool after the cause was fixed; the run-local code copy and the step directories whose command changed are moved aside (nothing is deleted)')
     ap.add_argument('--release-check', help='read this file instead of the public release_check.json (tests)')
     a = ap.parse_args()
     os.makedirs(f'{D}/auto', exist_ok=True) if not a.dry_run else None
@@ -328,13 +344,13 @@ def main():
         wd = f"{D}/auto/{r['tool']}-{r['latest']}"
         if os.path.exists(f'{wd}/status.json') and not a.dry_run:
             st = json.load(open(f'{wd}/status.json'))
-            if st['state'] not in ('running', 'blocked'):    # running = interrupted, continue; blocked = try again (the image may exist now). Anything else: a person decides
+            if st['state'] not in ('running', 'blocked') and not (a.restart and a.tool):    # running = interrupted, continue; blocked = try again (the image may exist now). Anything else: a person decides
                 continue
         line = [l for l in cfg if re.match(rf"^\s*{r['tool']}\s*:\s*\[version:\s*'{re.escape(r['benchmarked'])}'", l)]
         if len(line) != 1:
             print(f"{r['tool']}: version line not found in the checkout's version set (is the checkout synced?)")
             continue
-        follow_up(r, line[0], a.dry_run)
+        follow_up(r, line[0], a.dry_run, a.restart)
 
 
 if __name__ == '__main__':
