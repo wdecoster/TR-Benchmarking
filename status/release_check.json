@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-08T11:33:53Z",
+ "generated": "2026-12-08T15:57:04Z",
  "rule": "rerun when the major or minor version changed; patch releases are not rerun",
  "tools": [
   {
@@ -18,13 +18,13 @@
   },
   {
    "tool": "atarva",
-   "benchmarked": "0.7.1",
+   "benchmarked": "0.10.0",
    "source": "github.com/sowpatilab/ATaRVa",
    "latest": "0.10.0",
    "tag": "v0.10.0",
    "released": "2026-12-04",
-   "change": "minor",
-   "action": "rerun"
+   "change": "none",
+   "action": "none"
   },
   {
    "tool": "inquistr",
