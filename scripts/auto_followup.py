@@ -272,8 +272,8 @@ def follow_up(row, bench_line, dry, restart=False):
         steps = [
             ('smoke', f'{workdir}/smoke/out', ['--tools', tool, '--list', smoke_list]),
             ('hg002', f'{workdir}/hg002', ['--tools', tool, '--list', HG002_LIST]),
-            ('panel_default', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-flank50', '--list', PANEL_LIST]),
-            ('panel_sensitive', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-flank50', '--list', PANEL_LIST,
+            ('panel_default', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-loci', '--list', PANEL_LIST]),
+            ('panel_sensitive', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-loci', '--list', PANEL_LIST,
                                                        '--mode', 'sensitive']),
         ]
         for name, out, extra in steps:
