@@ -13,6 +13,8 @@ auto/<tool>-<version>/ folder yet:
   panel     pathogenic panel, default and sensitive mode, then scripts/pathogenic_summary.py
   gates     (a) every data point present, (b) no drop of more than 2 points in call rate / exact length / allele exact length (any analysis, any
             length class) or in the panel's within-10% share against the published report. Improvements are not gated.
+A tool that FAILED is retried by every following run (from its failed step; done steps are kept) up to MAX_ATTEMPTS, because the cause is often fixed upstream
+(a rebuilt container, a new release) and a failure stops at its first failing step; gate_flagged and passed_needs_timing are left to a person.
 It stops at the first problem and writes auto/<tool>-<version>/status.json (aggregates and short safe messages only: no paths, no sample IDs):
   state = running | blocked | failed | gate_flagged | passed_needs_timing
 Timing and determinism stay a laptop step (RUNBOOK section 5); publishing is a person's step. Nothing is deleted, pushed or posted.
@@ -41,6 +43,7 @@ CHECK_URL = 'https://raw.githubusercontent.com/wdecoster/TR-Benchmarking/main/st
 REPORTS_API = 'https://api.github.com/repos/wdecoster/gigabaseorgigabyte/contents/data/trbench/reports'
 CPUS, THREADS = 16, 8            # executor cpus (budget: 20 approved) and threads per task: two tasks at a time
 MAX_LOAD = 40                    # skip when the 1-minute load average is above this (80 cores shared; our budget is half)
+MAX_ATTEMPTS = 4                # a failed tool is retried by every weekly run (cheap: it stops at its first failing step) until this many attempts
 GATE = 0.02                      # a drop of more than 2 points is flagged
 HG002_LIST = f'{D}/results_stageB/arm/stageB.study.samples.list'
 PANEL_LIST = f'{D}/inputs/pathogenic_subset.samples.list'
@@ -67,12 +70,25 @@ def jget(url, headers=None):
         return json.load(r)
 
 
+def cause_line(tail):
+    """One short line that says why a run failed, for the task list: the last error-looking line of the log with server paths and
+    sample-like identifiers replaced. Heuristic: the full log_tail stays in status.json and is never sent anywhere."""
+    hits = [l.strip() for l in tail.splitlines() if re.search(r'\b\w*(Error|Exception)\b|error:|ERROR', l)]
+    if not hits:
+        return ''
+    c = re.sub(r"(?<![\w.])(?:/[\w.%+@=~-]+){2,}", '<path>', hits[-1])
+    c = re.sub(r'\b(?!HG002\b)[A-Za-z]{1,4}\d{4,}\b', '<id>', c)
+    return c[:200]
+
+
 def write_status(workdir, tool, version, state, step, message, tail='', extra=None, dry=False):
     st = dict(tool=tool, version=version, state=state, step=step, message=message,
               updated=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
     st.update(extra or {})
     if tail:
         st['log_tail'] = tail          # read by a person/agent, never copied into task lists
+        if cause_line(tail):
+            st['cause'] = cause_line(tail)
     if dry:
         print('  [dry-run] status:', {k: v for k, v in st.items() if k != 'log_tail'})
         return
@@ -244,7 +260,9 @@ def follow_up(row, bench_line, dry, restart=False):
     tool, version, old = row['tool'], row['latest'], row['benchmarked']
     workdir = f'{D}/auto/{tool}-{version}'
     print(f'{tool}: {old} -> {version}')
-    state = lambda s, step, msg, **kw: write_status(workdir, tool, version, s, step, msg, dry=dry, **kw)
+    prev = json.load(open(f'{workdir}/status.json')) if os.path.exists(f'{workdir}/status.json') else {}
+    attempts = prev.get('attempts', 0)
+    state = lambda s, step, msg, **kw: write_status(workdir, tool, version, s, step, msg, dry=dry, **dict(kw, extra=dict(kw.get('extra') or {}, attempts=attempts)))
     try:
         if restart and not dry:
             ts = datetime.now().strftime('%Y%m%d-%H%M%S')
@@ -303,9 +321,11 @@ def follow_up(row, bench_line, dry, restart=False):
             state('passed_needs_timing', 'gates', 'all data points present, no drop of more than 2 points; needs the laptop timing and determinism', extra=info)
     except Stop as e:
         print(f'  {e.state} at {e.step}: {e.message}')
+        attempts += 1 if e.state == 'failed' else 0
         state(e.state, e.step, e.message, tail=e.tail)
     except Exception as e:                  # anything unexpected is a failure of this tool, reported, never swallowed
         print(f'  failed: {type(e).__name__}: {e}')
+        attempts += 1
         state('failed', 'driver', f'{type(e).__name__}: {e}'[:200], tail=repr(e))
 
 
@@ -341,16 +361,19 @@ def main():
     if not todo:
         print('nothing to do')
     for r in todo:
+        restart = a.restart
         wd = f"{D}/auto/{r['tool']}-{r['latest']}"
         if os.path.exists(f'{wd}/status.json') and not a.dry_run:
             st = json.load(open(f'{wd}/status.json'))
-            if st['state'] not in ('running', 'blocked') and not (a.restart and a.tool):    # running = interrupted, continue; blocked = try again (the image may exist now). Anything else: a person decides
+            retry = st['state'] == 'failed' and st.get('attempts', 1) < MAX_ATTEMPTS     # failed: try again every week, the cause may have been fixed upstream (a new build, a release)
+            if st['state'] not in ('running', 'blocked') and not retry and not (a.restart and a.tool):    # gate_flagged / passed_needs_timing: a person decides
                 continue
+            restart = a.restart or retry
         line = [l for l in cfg if re.match(rf"^\s*{r['tool']}\s*:\s*\[version:\s*'{re.escape(r['benchmarked'])}'", l)]
         if len(line) != 1:
             print(f"{r['tool']}: version line not found in the checkout's version set (is the checkout synced?)")
             continue
-        follow_up(r, line[0], a.dry_run, a.restart)
+        follow_up(r, line[0], a.dry_run, restart)
 
 
 if __name__ == '__main__':
