@@ -1,0 +1,131 @@
+{
+ "generated": "2026-12-08T11:33:53Z",
+ "rule": "rerun when the major or minor version changed; patch releases are not rerun",
+ "tools": [
+  {
+   "tool": "abacus",
+   "benchmarked": "3.0.0",
+   "source": "github.com/MOMA-AUH/abacus",
+   "latest": "3.0.0",
+   "tag": "v3.0.0",
+   "released": "2026-11-18",
+   "bioconda_latest": "3.0.0",
+   "bioconda_has_latest": true,
+   "change": "none",
+   "action": "none",
+   "dashboard": false,
+   "note": "waiting for 3.1.0 (decision 2026-12-08)"
+  },
+  {
+   "tool": "atarva",
+   "benchmarked": "0.7.1",
+   "source": "github.com/sowpatilab/ATaRVa",
+   "latest": "0.10.0",
+   "tag": "v0.10.0",
+   "released": "2026-12-04",
+   "change": "minor",
+   "action": "rerun"
+  },
+  {
+   "tool": "inquistr",
+   "benchmarked": "0.33.0",
+   "source": "github.com/wdecoster/inquiSTR",
+   "latest": "0.33.0",
+   "tag": "v0.33.0",
+   "released": "2026-12-04",
+   "change": "none",
+   "action": "none"
+  },
+  {
+   "tool": "longtr",
+   "benchmarked": "1.2",
+   "source": "github.com/gymrek-lab/LongTR",
+   "latest": "1.2",
+   "tag": "v1.2",
+   "released": "2025-01-30",
+   "change": "none",
+   "action": "none"
+  },
+  {
+   "tool": "mahimahi",
+   "benchmarked": "1.0.0",
+   "source": "github.com/nanoporetech/mahi-mahi",
+   "latest": "1.0.0",
+   "tag": "v1.0.0",
+   "released": "2026-10-15",
+   "change": "none",
+   "action": "none"
+  },
+  {
+   "tool": "medaka",
+   "benchmarked": "2.2.2",
+   "source": "github.com/nanoporetech/medaka",
+   "latest": "2.3.0",
+   "tag": "v2.3.0",
+   "released": "2026-11-30",
+   "bioconda_latest": "2.3.0",
+   "bioconda_has_latest": true,
+   "change": "minor",
+   "action": "rerun"
+  },
+  {
+   "tool": "straglr",
+   "benchmarked": "1.5.5",
+   "source": "github.com/bcgsc/straglr",
+   "latest": "1.5.6",
+   "tag": "v1.5.6",
+   "released": "2025-11-24",
+   "bioconda_latest": "1.5.6",
+   "bioconda_has_latest": true,
+   "change": "patch",
+   "action": "none (patch release: not rerun)",
+   "dashboard": false,
+   "note": "legacy, not rerun (too slow)"
+  },
+  {
+   "tool": "strdust",
+   "benchmarked": "1.6.0",
+   "source": "github.com/wdecoster/STRdust",
+   "latest": "1.6.0",
+   "tag": "v1.6.0",
+   "released": "2026-12-08",
+   "bioconda_latest": "1.6.0",
+   "bioconda_has_latest": true,
+   "change": "none",
+   "action": "none"
+  },
+  {
+   "tool": "strkit",
+   "benchmarked": "0.25.0",
+   "source": "github.com/davidlougheed/strkit",
+   "latest": "0.25.0",
+   "tag": "v0.25.0",
+   "released": "2026-10-28",
+   "change": "none",
+   "action": "none"
+  },
+  {
+   "tool": "treat",
+   "benchmarked": null,
+   "source": "github.com/holstegelab/TREAT",
+   "latest": "1.0.0",
+   "tag": "v1.0.0",
+   "released": "2024-08-07",
+   "change": "new_tool",
+   "action": "review for inclusion",
+   "note": "on the radar; open issues holstegelab/TREAT #7, #8, #9"
+  },
+  {
+   "tool": "vamos",
+   "benchmarked": "3.1.1",
+   "source": "github.com/ChaissonLab/vamos",
+   "latest": "3.1.1",
+   "tag": "vamos-v3.1.1",
+   "released": "2026-05-25",
+   "bioconda_latest": "3.1.1",
+   "bioconda_has_latest": true,
+   "change": "none",
+   "action": "none"
+  }
+ ]
+}
