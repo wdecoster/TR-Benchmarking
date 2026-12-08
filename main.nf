@@ -344,7 +344,7 @@ process strdust {
     path "${sample}.strdust.sorted.vcf"
 
     script:
-    TrCommands.script('strdust', params.tool_versions.strdust, [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive, strdust_bin: params.strdust_bin, strdust_extra: params.strdust_extra, strdust_phased: params.strdust_phased as boolean])
+    TrCommands.script('strdust', params.tool_versions.strdust, [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive, strdust_bin: params.strdust_bin, strdust_extra: params.strdust_extra, strdust_phased: params.strdust_phased as boolean, haplotagged: params.haplotagged as boolean])
 }
 
 process strkit {

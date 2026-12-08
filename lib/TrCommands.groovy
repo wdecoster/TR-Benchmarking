@@ -157,9 +157,12 @@ class TrCommands {
         case 'strdust':
             def haploid = (karyotype == 'XY') ? '--haploid chrX,chrY' : ''
             def extra = sensitive ? '--support 1' : ''
+            // v.phased (STRdust >= 1.6.0, default mode): haplotagged input is run phased, i.e. without --unphased; reads without
+            // HP tags (the pathogenic panel) still need it. Older versions keep v.unphased on every input (the paper's setting).
+            def unphased = (a.strdust_phased || (v.phased && a.haplotagged != false)) ? '' : v.unphased
             return """
             ${a.strdust_bin ?: v.cmd} \\
-              -R ${catalog} ${a.strdust_phased ? '' : v.unphased} ${extra} ${a.strdust_extra ?: ''} -t ${cpus} --sample ${sample} \\
+              -R ${catalog} ${unphased} ${extra} ${a.strdust_extra ?: ''} -t ${cpus} --sample ${sample} \\
               ${haploid} ${ref} ${aln} > ${sample}.strdust.vcf
 
             # same order as the original "sort -k1,1V -k2,2n" for chr1-22/X/Y/M (all the catalog has), written without
