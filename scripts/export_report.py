@@ -181,7 +181,7 @@ def main():
                        catalog=dict(id='benchmark-catalog-v2', loci=43009,
                                     description='the benchmark paper\'s catalog: isolated loci sampled from TRExplorer (up to 1,000 per motif size) plus STRchive disease loci; not genome-wide'),
                        reference='GRCh38 no-alt',
-                       input=dict(sample='HG002', data='ONT R10 sup basecalls, one flow cell (PAW70337), about 30x, realigned with minimap2 (-x lr:hq) and re-phased (DeepVariant + LongPhase)', truth='T2T HG002 v1.1 assembly'),
+                       input=dict(sample='HG002', data='ONT R10 sup basecalls, one flow cell, about 30x, realigned with minimap2 (-x lr:hq) and re-phased (DeepVariant + LongPhase)', truth='T2T HG002 v1.1 assembly'),
                        classes=dict(str='motif 1-6 bp', long='motif > 6 bp')),
         tools=sorted(tools.values(), key=lambda t: (t['tool'], t['version'])),
         metric_defs=[dict(id=k, label=v[0], description=v[1], higher_is_better=v[2], **({'unit': 'bp'} if k == 'mean_edit_distance' else {})) for k, v in METRICS.items()],
