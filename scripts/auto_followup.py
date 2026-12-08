@@ -9,7 +9,7 @@ auto/<tool>-<version>/ folder yet:
             build/publish the image or adapt the pipeline: this script never pushes anything)
   overlay   a run-local COPY of the repository with the tool's line of conf/versions_current.config changed (the checkout is never edited)
   smoke     chr20 subset of HG002, 1 sample: the tool must write a VCF with records
-  hg002     full HG002 run, default mode, evaluated against the T2T truth as part of the run (main.nf --truth)
+  hg002     full HG002 run, default mode, then evaluate/evaluate.nf against the T2T truth
   panel     pathogenic panel, default and sensitive mode, then scripts/pathogenic_summary.py
   gates     (a) every data point present, (b) no drop of more than 2 points in call rate / exact length / allele exact length (any analysis, any
             length class) or in the panel's within-10% share against the published report. Improvements are not gated.
@@ -282,7 +282,7 @@ def follow_up(row, bench_line, dry, restart=False):
             if name == 'smoke' and not dry:
                 n = check_smoke(out, tool, version)
                 print(f'  smoke ok: {n} records')
-            if name == 'hg002':        # the documented separate evaluation (RUNBOOK 3); main.nf's in-run --truth evaluation is not used
+            if name == 'hg002':        # the separate evaluation (RUNBOOK 3)
                 state('running', 'hg002_eval', 'step hg002_eval')
                 nextflow(workdir, 'hg002_eval', [f'{fork}/evaluate/evaluate.nf', '-c', f'{fork}/nextflow.config', '-profile', 'local', '-c', f'{fork}/conf/local/megalon.config',
                                                  '-c', f'{workdir}/cores.config', '--results', out, '--mode', 'default', '--sample', HG002_SAMPLE, '--karyotype', 'XY',

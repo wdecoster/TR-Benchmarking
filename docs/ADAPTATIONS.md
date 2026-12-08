@@ -125,3 +125,8 @@ lowered the 3.1.1 numbers (exact over all truth loci 95.8 to 95.6 %, STR class 8
 - **What:** `lib/TrCommands.groovy` passes `--aln-format cram` to ATaRVa 0.8 and later and `--format cram` to older versions. The release notes of 0.10.0 do not mention the rename; it is visible in `atarva genotype --help` of the 0.10.0 image (`--aln-format <STR>  alignment format [bam | cram]`; 0.7.1: `--format`). The option does the same (names the format of the input alignment), so this only keeps the same command working.
 - **Install:** 0.10.0 is a GitHub release only (tag v0.10.0, commit ee061b3; not on PyPI, no bioconda package). The image is built from that commit (`containers/atarva`, build arg `ATARVA_COMMIT`), dependencies resolved as of the day after the release.
 - **Effect:** none on the calls; without it every ATaRVa >= 0.8 run stops with an unrecognized-argument error.
+
+### A-eval-2: removed the evaluation step of main.nf (`--truth`)
+- **What:** `main.nf` no longer has `--truth`, `--truth_seq`, `--truth_sample`, `--eval_container` or the process `evaluate_calls` (added 2026-11-28). Evaluation is `evaluate/evaluate.nf` only.
+- **Why:** the step was never used for a published result (all evaluations came from `evaluate.nf`) and failed on its first real run: the staged file name already carried the `toolout/` prefix (`toolout/toolout/<vcf>`). Nothing needs it, so it was removed instead of repaired.
+- **Effect:** none on any result. `evaluate/evaluate.py`'s `--vcf/--tool/--version` mode stays (it is a valid way to evaluate a single VCF from the command line).
