@@ -120,3 +120,8 @@ a one-base-short window in 4 and 5. Consequence: in the 3.1.1 fixed VCFs only 34
 is converted and the rest stay as ALT. The script now has `--pos-base` (default 0, the original behaviour); `conf/versions_current.config` sets `pos_base: 1`
 for 3.1.1. The existing 3.1.1 HG002 results were made without it; `evaluate/calls.py` scores a reference allele of vamos by the length of the REF string, which
 lowered the 3.1.1 numbers (exact over all truth loci 95.8 to 95.6 %, STR class 87.9 to 86.6 %). The vamos_fix step is to be rerun with the fix (needs the server).
+
+### A-atarva-1: ATaRVa 0.10.0 renamed `--format` to `--aln-format`
+- **What:** `lib/TrCommands.groovy` passes `--aln-format cram` to ATaRVa 0.8 and later and `--format cram` to older versions. The release notes of 0.10.0 do not mention the rename; it is visible in `atarva genotype --help` of the 0.10.0 image (`--aln-format <STR>  alignment format [bam | cram]`; 0.7.1: `--format`). The option does the same (names the format of the input alignment), so this only keeps the same command working.
+- **Install:** 0.10.0 is a GitHub release only (tag v0.10.0, commit ee061b3; not on PyPI, no bioconda package). The image is built from that commit (`containers/atarva`, build arg `ATARVA_COMMIT`), dependencies resolved as of the day after the release.
+- **Effect:** none on the calls; without it every ATaRVa >= 0.8 run stops with an unrecognized-argument error.

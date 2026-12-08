@@ -31,7 +31,7 @@ abacus --bam alignment.cram --ref reference.fa --str-catalog catalog.abacus.json
 
 ### ATaRVa
 ```
-atarva genotype -t 1 -f reference.fa -b alignment.cram -r catalog.atarva.bed.gz --format cram --karyotype SEX -o SAMPLE.atarva.vcf
+atarva genotype -t 1 -f reference.fa -b alignment.cram -r catalog.atarva.bed.gz --format cram --karyotype SEX      # --aln-format instead of --format from 0.8 on (A-atarva-1) -o SAMPLE.atarva.vcf
 ```
 *sensitive:* adds `--min-reads 1`.
 

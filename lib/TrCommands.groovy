@@ -76,9 +76,12 @@ class TrCommands {
 
         case 'atarva':
             def extra = sensitive ? '--min-reads 1' : ''
+            // the option that names the alignment format was renamed from --format to --aln-format between 0.7.1 and 0.10.0 (A-atarva-1)
+            def vv = (v.version =~ /^(\d+)\.(\d+)/)[0]
+            def fmtFlag = ((vv[1] as int) > 0 || (vv[2] as int) >= 8) ? '--aln-format' : '--format'
             return """
             ${REF_ENV}
-            ${v.cmd} -t ${cpus} -f ${ref} -b ${aln} -r ${catalog} --format cram ${extra} --karyotype ${karyotype} -o ${sample}.atarva.vcf ${TOOL_ERR}
+            ${v.cmd} -t ${cpus} -f ${ref} -b ${aln} -r ${catalog} ${fmtFlag} cram ${extra} --karyotype ${karyotype} -o ${sample}.atarva.vcf ${TOOL_ERR}
             ${DECODE_CHECK}
             """.stripIndent()
 

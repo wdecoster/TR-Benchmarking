@@ -22,6 +22,7 @@ jobs:
             exclude_newer: '2026-05-23T00:00:00Z'
           - version: '0.10.0'
             exclude_newer: '2026-12-05T00:00:00Z'
+            commit: 'ee061b3853d3ff6bec5ed70644bb67548dc1d075'    # GitHub release only (not on PyPI)
     steps:
       - uses: actions/checkout@v4
       - uses: docker/login-action@v3
@@ -35,6 +36,7 @@ jobs:
           build-args: |
             ATARVA_VERSION=${{ matrix.version }}
             EXCLUDE_NEWER=${{ matrix.exclude_newer }}
+            ATARVA_COMMIT=${{ matrix.commit }}
           tags: ghcr.io/${{ github.repository_owner }}/atarva:${{ matrix.version }}
           push: true
 
