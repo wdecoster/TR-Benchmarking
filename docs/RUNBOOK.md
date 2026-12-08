@@ -72,3 +72,12 @@ we learn about settings, not a step of the routine. Tools that are our maintaine
 - an adaptation is needed that changes how a tool is run;
 - a run would exceed the core budget or the disk limit;
 - anything would be deleted that is not an intermediate of our own runs (`work/`, run caches).
+
+## 9. Automated follow-up (stage 1 and 2)
+- **Stage 1** (public, GitHub Actions in the fork, Saturdays 02:17 UTC): `scripts/release_check.py` writes `status/release_check.json` (one file, committed only when it changed). Rule: rerun when the major or minor version changed.
+- **Stage 2** (analysis server, plain script, no agent): `scripts/auto_followup.py`, run weekly from cron through `scripts/auto_followup_cron.sh` (suggested: Saturday 05:20). For every tool marked `rerun` it resolves the container,
+  runs smoke test, HG002 (+ `evaluate.nf`), the panel in both modes, the panel summary and the gates of section 6 against the latest published report, and writes `<results>/auto/<tool>-<version>/status.json`
+  (`running | blocked | failed | gate_flagged | passed_needs_timing`). It stops at the first problem, deletes nothing, pushes nothing. Limits: 16 cores, nice 10, one run at a time, skipped when the load is above 40 or a Nextflow run of ours is active.
+- **After a stop:** fix the cause (in the fork, then `scripts/sync_server.sh`; never while a run is active), then `auto_followup.py --tool T --restart` (moves the run-local code copy and unfinished steps aside). A `blocked` tool is retried by the next run on its own.
+- **Laptop:** `tr_status_pull.py` (planning repo, `laptop_automation/`) reads both status sources daily, notifies and makes one Todoist task per tool-version that needs a person. Timing and determinism (section 5), report review and deploy stay manual.
+- The driver's code is the checkout on the server: after every change to `scripts/auto_followup.py`, `main.nf` or `conf/` sync it, otherwise the cron job runs old code.
