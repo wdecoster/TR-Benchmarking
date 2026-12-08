@@ -41,9 +41,9 @@ CLASSES = {'STR': 'str', 'VNTR': 'long', 'all': 'all'}
 METRICS = {
     'call_rate': ('Call rate', 'Share of catalog loci with a genotype. Loci a tool cannot take count as not called.', True,
                   lambda r: r['call_rate']),
-    'exact_of_truth_loci': ('Exact genotype, all truth loci', 'Share of the loci with an assembly genotype where every called allele has exactly the assembly length. A locus without a call counts as wrong, so skipping hard loci cannot help.', True,
+    'exact_of_truth_loci': ('Exact length, all truth loci', 'Share of the loci with an assembly genotype where every called allele has exactly the assembly length. A locus without a call counts as wrong, so skipping hard loci cannot help.', True,
                             lambda r: r['exact_of_truth_loci']),
-    'allele_exact': ('Alleles exact', 'Of the alleles of called loci, the share with exactly the assembly length.', True, lambda r: r['MATCH']),
+    'allele_exact': ('Alleles exact length', 'Of the alleles of called loci, the share with exactly the assembly length.', True, lambda r: r['MATCH']),
     'allele_within_1bp': ('Alleles within 1 bp', 'Share of called alleles whose length is within 1 bp of the assembly allele.', True,
                           lambda r: r['MATCH'] + r['ONE-OFF']),
     'seq_exact_of_truth_loci': ('Exact sequence, all truth loci', 'Share of the loci with an assembly genotype where every called allele has exactly the assembly sequence. A locus without a call, or without a usable sequence, counts as wrong. Only tools that write allele sequences take part; the others have no value here.', True,
