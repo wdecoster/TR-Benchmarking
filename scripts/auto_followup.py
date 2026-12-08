@@ -298,6 +298,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--dry-run', action='store_true', help='resolve containers and print the commands; start and write nothing')
     ap.add_argument('--tool')
+    ap.add_argument('--force', action='store_true', help='with --tool: run that tool at its benchmarked version (a test of the chain: the gates then compare the rerun with its own published numbers)')
     ap.add_argument('--release-check', help='read this file instead of the public release_check.json (tests)')
     a = ap.parse_args()
     os.makedirs(f'{D}/auto', exist_ok=True) if not a.dry_run else None
@@ -315,7 +316,12 @@ def main():
             return
     check = json.load(open(a.release_check)) if a.release_check else jget(CHECK_URL)
     cfg = open(f'{FORK}/conf/versions_current.config').read().split('\n')
-    todo = [r for r in check['tools'] if r.get('action') == 'rerun' and r.get('benchmarked') and (not a.tool or r['tool'] == a.tool)]
+    if a.force:
+        if not a.tool:
+            sys.exit('--force needs --tool')
+        todo = [dict(r, latest=r['benchmarked'], action='rerun') for r in check['tools'] if r['tool'] == a.tool and r.get('benchmarked')]
+    else:
+        todo = [r for r in check['tools'] if r.get('action') == 'rerun' and r.get('benchmarked') and (not a.tool or r['tool'] == a.tool)]
     if not todo:
         print('nothing to do')
     for r in todo:
