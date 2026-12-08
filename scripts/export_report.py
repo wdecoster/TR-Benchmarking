@@ -30,9 +30,11 @@ TOOLS = {
 PAPER = {'atarva': '0.5.0', 'longtr': '1.2', 'medaka': '2.1.1', 'straglr': '1.5.5', 'strdust': '0.16.0', 'strkit': '0.24.2', 'vamos': '3.0.5'}
 
 # inquiSTR is shown with the setting that is better on the single-flow-cell input (phased, 2026-12-07; the pooled input's inconsistent HP/PS tags had made unphased look better), under the name inquiSTR; the unphased results stay in the repository
-SKIP_TOOLS = {'inquistr_unphased'}
+# abacus 3.0.0 is left out until 3.1.0 (decision 2026-12-08: its developers are fixing the repeat-edge handling and the catalog advice changed the result)
+SKIP_TOOLS = {'inquistr_unphased', 'abacus'}
 # versions that were timed as an extra and are not on the dashboard (inquiSTR 0.31.0: timed in the 2026-12-05 session next to 0.33.0)
-SKIP_VERSIONS = {('inquistr', '0.31.0')}
+# STRdust 1.5.0 (pre-release phase of 1.6.0, the released 1.6.0 replaces it)
+SKIP_VERSIONS = {('inquistr', '0.31.0'), ('strdust', '1.5.0')}
 
 CLASSES = {'STR': 'str', 'VNTR': 'long', 'all': 'all'}
 # metric id -> (label, description, higher_is_better, how to compute from the evaluate.py numbers)
