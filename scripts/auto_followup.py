@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Plain automation of the release follow-up on the analysis server (stage 2; no agent, no decisions beyond fixed rules). Run it from cron.
+
+  auto_followup.py [--dry-run] [--tool TOOL] [--release-check FILE]
+
+What it does, one tool at a time, only for tools that status/release_check.json (stage 1, public) marks `action: rerun` and that have no
+auto/<tool>-<version>/ folder yet:
+  resolve   find the container of the new version (bioconda via quay.io, own/upstream images on ghcr.io). Not found -> blocked (a person must
+            build/publish the image or adapt the pipeline: this script never pushes anything)
+  overlay   a run-local COPY of the repository with the tool's line of conf/versions_current.config changed (the checkout is never edited)
+  smoke     chr20 subset of HG002, 1 sample: the tool must write a VCF with records
+  hg002     full HG002 run, default mode, evaluated against the T2T truth as part of the run (main.nf --truth)
+  panel     pathogenic panel, default and sensitive mode, then scripts/pathogenic_summary.py
+  gates     (a) every data point present, (b) no drop of more than 2 points in call rate / exact length / allele exact length (any analysis, any
+            length class) or in the panel's within-10% share against the published report. Improvements are not gated.
+It stops at the first problem and writes auto/<tool>-<version>/status.json (aggregates and short safe messages only: no paths, no sample IDs):
+  state = running | blocked | failed | gate_flagged | passed_needs_timing
+Timing and determinism stay a laptop step (RUNBOOK section 5); publishing is a person's step. Nothing is deleted, pushed or posted.
+
+Limits: one run at a time (lock file); skip when a Nextflow run of ours is active or the load is high; at most 16 cores for the pipeline (user
+approval 2026-12-08: up to 20 cores, unattended, every time); nice 10.
+"""
+import argparse
+import fcntl
+import glob
+import gzip
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+from datetime import datetime, timezone
+
+HOME = os.path.expanduser('~')
+D = os.environ.get('TRB_RESULTS', f'{HOME}/results/tr-benchmark')
+FORK = os.environ.get('TRB_FORK', f'{HOME}/repositories/TR-Benchmarking')
+NF = os.environ.get('TRB_NEXTFLOW', f'{HOME}/bin/nextflow-25.04.8')
+CHECK_URL = 'https://raw.githubusercontent.com/wdecoster/TR-Benchmarking/main/status/release_check.json'
+REPORTS_API = 'https://api.github.com/repos/wdecoster/gigabaseorgigabyte/contents/data/trbench/reports'
+CPUS, THREADS = 16, 8            # executor cpus (budget: 20 approved) and threads per task: two tasks at a time
+MAX_LOAD = 40                    # skip when the 1-minute load average is above this (80 cores shared; our budget is half)
+GATE = 0.02                      # a drop of more than 2 points is flagged
+HG002_LIST = f'{D}/results_stageB/arm/stageB.study.samples.list'
+PANEL_LIST = f'{D}/inputs/pathogenic_subset.samples.list'
+SMOKE_CRAM = f'{D}/results_stageB/timing_input/HG002.30x.PAW70337.realigned.rephased.chr20.cram'
+TRUTH, TRUTH_SEQ = f'{D}/inputs/truth/HG002.truth.tsv', f'{D}/inputs/truth/HG002.truth.seq.tsv'
+GATE_METRICS = ['call_rate', 'exact_of_truth_loci', 'allele_exact']
+
+
+class Stop(Exception):
+    def __init__(self, state, step, message, tail=''):
+        super().__init__(message)
+        self.state, self.step, self.message, self.tail = state, step, message, tail
+
+
+def http(url, headers=None, method='GET'):
+    h = {'User-Agent': 'tr-benchmark-auto-followup'}
+    h.update(headers or {})
+    return urllib.request.urlopen(urllib.request.Request(url, headers=h, method=method), timeout=60)
+
+
+def jget(url, headers=None):
+    with http(url, headers) as r:
+        return json.load(r)
+
+
+def write_status(workdir, tool, version, state, step, message, tail='', extra=None, dry=False):
+    st = dict(tool=tool, version=version, state=state, step=step, message=message,
+              updated=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
+    st.update(extra or {})
+    if tail:
+        st['log_tail'] = tail          # read by a person/agent, never copied into task lists
+    if dry:
+        print('  [dry-run] status:', {k: v for k, v in st.items() if k != 'log_tail'})
+        return
+    os.makedirs(workdir, exist_ok=True)
+    tmp = f'{workdir}/status.json.tmp'
+    json.dump(st, open(tmp, 'w'), indent=1)
+    os.replace(tmp, f'{workdir}/status.json')
+
+
+# ---------------------------------------------------------------- resolve
+def resolve_container(old, new_version):
+    """The container of new_version in the same registry/repository as the old one, or None when it does not exist (yet)."""
+    m = re.match(r'^(quay\.io/biocontainers/[^:]+):', old)
+    if m:
+        repo = m.group(1)[len('quay.io/'):]
+        tags, page = [], 1
+        while page <= 5:
+            d = jget(f'https://quay.io/api/v1/repository/{repo}/tag/?onlyActiveTags=true&limit=100&page={page}')
+            tags += [t['name'] for t in d.get('tags', []) if t['name'].startswith(new_version + '--')]
+            if not d.get('has_additional'):
+                break
+            page += 1
+        if not tags:
+            return None
+        build = lambda t: int(re.search(r'_(\d+)$', t).group(1)) if re.search(r'_(\d+)$', t) else -1
+        return f'{m.group(1)}:{max(tags, key=build)}'
+    m = re.match(r'^(ghcr\.io/([^:]+)):', old)
+    if m:
+        try:
+            tok = jget(f'https://ghcr.io/token?scope=repository:{m.group(2)}:pull')['token']
+            accept = ', '.join(['application/vnd.oci.image.index.v1+json', 'application/vnd.oci.image.manifest.v1+json',
+                                'application/vnd.docker.distribution.manifest.v2+json', 'application/vnd.docker.distribution.manifest.list.v2+json'])
+            http(f'https://ghcr.io/v2/{m.group(2)}/manifests/{new_version}', {'Authorization': f'Bearer {tok}', 'Accept': accept}, 'HEAD').close()
+            return f'{m.group(1)}:{new_version}'
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 404):
+                return None
+            raise
+    raise Stop('blocked', 'resolve', 'no automatic container lookup for this registry: a person must provide the image')
+
+
+def make_overlay(workdir, tool, old_version, new_version, new_container):
+    """Run-local copy of the repository with the tool's line changed; the copy is also the exact code that was used."""
+    dst = f'{workdir}/fork'
+    if not os.path.isdir(dst):
+        shutil.copytree(FORK, dst, ignore=shutil.ignore_patterns('.git', 'status', '__pycache__', '.nextflow*', 'work'))
+    p = f'{dst}/conf/versions_current.config'
+    lines = open(p).read().split('\n')
+    hit = [i for i, l in enumerate(lines) if re.match(rf'^\s*{tool}\s*:\s*\[version:\s*\'{re.escape(old_version)}\'', l)]
+    if len(hit) != 1:
+        raise Stop('failed', 'overlay', f'line of {tool} {old_version} not found exactly once in the version set')
+    l = lines[hit[0]]
+    l = l.replace(f"version: '{old_version}'", f"version: '{new_version}'", 1)
+    l = re.sub(r"container: '[^']+'", f"container: '{new_container}'", l, count=1)
+    lines[hit[0]] = l
+    open(p, 'w').write('\n'.join(lines))
+    return dst
+
+
+# ---------------------------------------------------------------- run
+def nextflow(workdir, name, cmd_args, dry):
+    """Preview, then run, one pipeline launch in its own directory; the same command is resumed after an interruption."""
+    rd = f'{workdir}/steps/{name}'
+    done = f'{rd}/done'
+    cmd = f'nice -n 10 {NF} -log nf.log run ' + ' '.join(cmd_args)
+    if dry:
+        print(f'  [dry-run] {name}: {cmd}')
+        return
+    if os.path.exists(done):
+        return
+    os.makedirs(rd, exist_ok=True)
+    resume = ''
+    if os.path.exists(f'{rd}/cmd.txt') and open(f'{rd}/cmd.txt').read() == cmd:
+        resume = ' -resume'
+    elif os.path.exists(f'{rd}/cmd.txt'):
+        raise Stop('failed', name, 'step directory exists with a different command: needs a person (no resume across a changed command)')
+    open(f'{rd}/cmd.txt', 'w').write(cmd)
+    if not os.path.exists(f'{rd}/preview.ok'):
+        r = subprocess.run(cmd + ' -preview', shell=True, cwd=rd, capture_output=True, text=True)
+        open(f'{rd}/preview.log', 'w').write(r.stdout + r.stderr)
+        if r.returncode:
+            raise Stop('failed', name, 'preview failed', (r.stdout + r.stderr)[-1500:])
+        open(f'{rd}/preview.ok', 'w').write('ok\n')
+    r = subprocess.run(cmd + resume, shell=True, cwd=rd, stdout=open(f'{rd}/run.log', 'a'), stderr=subprocess.STDOUT)
+    if r.returncode:
+        raise Stop('failed', name, f'run exited with code {r.returncode}', open(f'{rd}/run.log').read()[-1500:])
+    open(done, 'w').write(datetime.now().isoformat() + '\n')
+
+
+def base_args(fork, outdir, cores):
+    return [f'{fork}/main.nf', '-profile', 'local,current', '-c', f'{fork}/conf/local/megalon.config', '-c', cores,
+            '--threads', str(THREADS), '--outdir', outdir]
+
+
+def vcf_records(path):
+    op = gzip.open if path.endswith('.gz') else open
+    n = 0
+    with op(path, 'rt') as f:
+        for line in f:
+            if line.strip() and not line.startswith('#'):
+                n += 1
+    return n
+
+
+def check_smoke(outdir, tool, version):
+    files = [f for f in glob.glob(f'{outdir}/default/{tool}/{version}/**/*', recursive=True) if re.search(r'\.vcf(\.gz)?$', f)]
+    if not files:
+        raise Stop('failed', 'smoke', 'no VCF written')
+    n = sum(vcf_records(f) for f in files)
+    if n == 0:
+        raise Stop('failed', 'smoke', 'VCF without records')
+    return n
+
+
+# ---------------------------------------------------------------- gates
+def metric_rows(report, key):
+    return {(m['analysis'], m['class'], m['metric']): m['value'] for m in report['metrics'] if m['tool'] == key and m['mode'] == 'default' and m['value'] is not None}
+
+
+def latest_published():
+    names = sorted(e['name'] for e in jget(REPORTS_API) if e['name'].endswith('.json'))
+    return jget(f'https://raw.githubusercontent.com/wdecoster/gigabaseorgigabyte/main/data/trbench/reports/{names[-1]}'), names[-1]
+
+
+def gates(workdir, tool, old_version, version):
+    ev = glob.glob(f'{workdir}/hg002/evaluation/default/*.{tool}.{version}.eval.json')
+    if len(ev) != 1:
+        raise Stop('failed', 'gates', f'expected one HG002 evaluation file, found {len(ev)}')
+    panel = f'{workdir}/panel/pathogenic_summary.json'
+    if not os.path.exists(panel):
+        raise Stop('failed', 'gates', 'panel summary missing')
+    mini = f'{workdir}/report_mini.json'
+    r = subprocess.run([sys.executable, f'{workdir}/fork/scripts/export_report.py', '--report-id', 'auto', '--commit', 'auto', '--eval', f'default={ev[0]}',
+                        '--pathogenic', panel, '--out', mini], capture_output=True, text=True)
+    if r.returncode:
+        raise Stop('failed', 'gates', 'report export failed', r.stderr[-1500:])
+    new = json.load(open(mini))
+    old, old_name = latest_published()
+    nrows, orows = metric_rows(new, f'{tool}@{version}'), metric_rows(old, f'{tool}@{old_version}')
+    if not nrows:
+        raise Stop('failed', 'gates', 'no HG002 metrics for the new version')
+    if not orows:
+        raise Stop('failed', 'gates', 'no published baseline for the previous version')
+    flags, deltas = [], {}
+    for k, v in nrows.items():
+        if k[2] in GATE_METRICS and k in orows:
+            d = v - orows[k]
+            deltas['/'.join(k)] = round(d, 4)
+            if d < -GATE:
+                flags.append(f'{k[0]} {k[1]} {k[2]} {d * 100:+.1f} points')
+    prow = [r for r in new['pathogenic']['rows'] if r['tool'] == f'{tool}@{version}' and r['mode'] == 'default']
+    orow = [r for r in old['pathogenic']['rows'] if r['tool'] == f'{tool}@{old_version}' and r['mode'] == 'default']
+    if not prow:
+        raise Stop('failed', 'gates', 'no panel row for the new version')
+    if orow:
+        d = prow[0]['within_10'] / prow[0]['n_alleles'] - orow[0]['within_10'] / orow[0]['n_alleles']
+        deltas['panel/within_10'] = round(d, 4)
+        if d < -GATE:
+            flags.append(f'panel within 10% {d * 100:+.1f} points')
+        if prow[0]['n_called'] < orow[0]['n_called']:
+            flags.append(f"panel loci called {orow[0]['n_called']} -> {prow[0]['n_called']}")
+    return flags, dict(baseline_report=old_name, deltas=deltas)
+
+
+# ---------------------------------------------------------------- one tool
+def follow_up(row, bench_line, dry):
+    tool, version, old = row['tool'], row['latest'], row['benchmarked']
+    workdir = f'{D}/auto/{tool}-{version}'
+    print(f'{tool}: {old} -> {version}')
+    state = lambda s, step, msg, **kw: write_status(workdir, tool, version, s, step, msg, dry=dry, **kw)
+    try:
+        old_container = re.search(r"container:\s*'([^']+)'", bench_line).group(1)
+        state('running', 'resolve', 'looking for the container')
+        container = resolve_container(old_container, version)
+        if not container:
+            raise Stop('blocked', 'resolve', f'no container image for {tool} {version} yet: build/publish it (public repository step), then rerun')
+        print(f'  container: {container}')
+        fork = f'{workdir}/fork' if dry else make_overlay(workdir, tool, old, version, container)
+        if not dry:
+            os.makedirs(f'{workdir}/hg002', exist_ok=True)
+        cores = f'executor {{ cpus = {CPUS} }}\n'
+        if not dry:
+            open(f'{workdir}/cores.config', 'w').write(cores)
+        smoke_list = f'{workdir}/smoke.samples.list'
+        if not dry:
+            open(smoke_list, 'w').write(f'{SMOKE_CRAM}\tXY\n')
+        steps = [
+            ('smoke', f'{workdir}/smoke/out', ['--tools', tool, '--list', smoke_list]),
+            ('hg002', f'{workdir}/hg002', ['--tools', tool, '--list', HG002_LIST, '--truth', TRUTH, '--truth_seq', TRUTH_SEQ,
+                                           '--truth_sample', 'HG002.30x.PAW70337.realigned.rephased']),
+            ('panel_default', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-flank50', '--list', PANEL_LIST]),
+            ('panel_sensitive', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-flank50', '--list', PANEL_LIST,
+                                                       '--mode', 'sensitive']),
+        ]
+        for name, out, extra in steps:
+            state('running', name, f'step {name}')
+            nextflow(workdir, name, base_args(fork, out, f'{workdir}/cores.config') + extra, dry)
+            if name == 'smoke' and not dry:
+                n = check_smoke(out, tool, version)
+                print(f'  smoke ok: {n} records')
+        if dry:
+            print('  [dry-run] then: pathogenic_summary.py, gates against the latest published report')
+            return
+        state('running', 'panel_summary', 'panel summary')
+        r = subprocess.run([sys.executable, f'{fork}/scripts/pathogenic_summary.py', '--results', f'{workdir}/panel/out', '--bed',
+                            f'{fork}/catalogs/STRchive-disease-loci-v2.15.0.hg38.general.bed', '--metadata', f'{fork}/scripts/metadata_pathogenic_sciadv.abm5386.tsv',
+                            '--tools', tool, '--versions', f'{tool}={version}', '--out', f'{workdir}/panel/pathogenic_summary.json'], capture_output=True, text=True)
+        if r.returncode:
+            raise Stop('failed', 'panel_summary', 'panel summary failed', (r.stdout + r.stderr)[-1500:])
+        flags, info = gates(workdir, tool, old, version)
+        if flags:
+            state('gate_flagged', 'gates', 'drop of more than 2 points: ' + '; '.join(flags), extra=info)
+        else:
+            state('passed_needs_timing', 'gates', 'all data points present, no drop of more than 2 points; needs the laptop timing and determinism', extra=info)
+    except Stop as e:
+        print(f'  {e.state} at {e.step}: {e.message}')
+        state(e.state, e.step, e.message, tail=e.tail)
+    except Exception as e:                  # anything unexpected is a failure of this tool, reported, never swallowed
+        print(f'  failed: {type(e).__name__}: {e}')
+        state('failed', 'driver', f'{type(e).__name__}: {e}'[:200], tail=repr(e))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--dry-run', action='store_true', help='resolve containers and print the commands; start and write nothing')
+    ap.add_argument('--tool')
+    ap.add_argument('--release-check', help='read this file instead of the public release_check.json (tests)')
+    a = ap.parse_args()
+    os.makedirs(f'{D}/auto', exist_ok=True) if not a.dry_run else None
+    lock = open(f'{D}/auto/.lock' if not a.dry_run else '/tmp/trb_dry.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print('another follow-up is running (lock held): nothing to do')
+        return
+    if not a.dry_run:
+        load = os.getloadavg()[0]
+        busy = subprocess.run(['pgrep', '-u', str(os.getuid()), '-f', 'nextflow.*(run|-log)'], capture_output=True, text=True).stdout.split()
+        if load > MAX_LOAD or any(int(p) != os.getpid() for p in busy):
+            print(f'skipped: load {load:.0f} (max {MAX_LOAD}) or a Nextflow run of ours is active ({len(busy)} processes)')
+            return
+    check = json.load(open(a.release_check)) if a.release_check else jget(CHECK_URL)
+    cfg = open(f'{FORK}/conf/versions_current.config').read().split('\n')
+    todo = [r for r in check['tools'] if r.get('action') == 'rerun' and r.get('benchmarked') and (not a.tool or r['tool'] == a.tool)]
+    if not todo:
+        print('nothing to do')
+    for r in todo:
+        wd = f"{D}/auto/{r['tool']}-{r['latest']}"
+        if os.path.exists(f'{wd}/status.json') and not a.dry_run:
+            st = json.load(open(f'{wd}/status.json'))
+            if st['state'] not in ('running', 'blocked'):    # running = interrupted, continue; blocked = try again (the image may exist now). Anything else: a person decides
+                continue
+        line = [l for l in cfg if re.match(rf"^\s*{r['tool']}\s*:\s*\[version:\s*'{re.escape(r['benchmarked'])}'", l)]
+        if len(line) != 1:
+            print(f"{r['tool']}: version line not found in the checkout's version set (is the checkout synced?)")
+            continue
+        follow_up(r, line[0], a.dry_run)
+
+
+if __name__ == '__main__':
+    main()
