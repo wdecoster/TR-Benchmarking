@@ -5,7 +5,7 @@ Compares the latest upstream release of every tool with the version last benchma
 the rule of the benchmark: a tool is rerun when its MAJOR or MINOR version changed; patch releases are not rerun.
 Reads public pages only (GitHub releases, bioconda via anaconda.org); needs no data, no server and no secrets
 (GITHUB_TOKEN is used if set, only to avoid the anonymous rate limit). Writes ONE json file, overwritten in place; it is rewritten only
-when something other than the timestamp changed, so a weekly job leaves no noise in the history.
+when something other than the timestamp changed, or when the timestamp is older than HEARTBEAT_DAYS (a heartbeat: keeps the repository active and shows readers that the check is alive).
 
   scripts/release_check.py [--config conf/versions_current.config] [--out status/release_check.json]
 
@@ -35,6 +35,7 @@ SOURCES = {
 # tools in the config that are not (or not yet) on the dashboard, with the reason, and tools not in the config that are watched
 NOT_ON_DASHBOARD = {'abacus': 'waiting for 3.1.0 (decision 2026-12-08)', 'straglr': 'legacy, not rerun (too slow)'}
 WATCH = {'treat': dict(github='holstegelab/TREAT', note='on the radar; open issues holstegelab/TREAT #7, #8, #9')}
+HEARTBEAT_DAYS = 21
 SKIP = {'inquistr_unphased', 'mosdepth', 'pysam'}     # same version as inquistr / helper tools
 
 
@@ -119,8 +120,13 @@ def main():
     if os.path.exists(a.out):
         old = json.load(open(a.out))
         if {**old, 'generated': None} == {**new, 'generated': None}:
-            print('no change in', a.out)
-            sys.exit(1 if failed else 0)
+            # heartbeat: with nothing new the file would never be committed, GitHub disables scheduled workflows of a repository with no activity for 60 days,
+            # and the readers (the server job, the laptop) could not tell 'nothing new' from 'the check stopped'. A refreshed timestamp every HEARTBEAT_DAYS fixes both.
+            age = (datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.strptime(old['generated'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc)).days
+            if age < HEARTBEAT_DAYS:
+                print('no change in', a.out)
+                sys.exit(1 if failed else 0)
+            print(f'no change in the releases; heartbeat after {age} days')
     os.makedirs(os.path.dirname(a.out) or '.', exist_ok=True)
     json.dump(new, open(a.out, 'w'), indent=1)
     open(a.out, 'a').write('\n')
