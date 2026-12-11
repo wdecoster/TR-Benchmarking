@@ -9,6 +9,7 @@ no per-locus rows, no calls, no server paths.
       --timing timing_chr20_<session>.tsv --determinism replicate_agreement.json --out report_2026-11-28.json
 
 --eval MODE=FILE      evaluate.py --json output (tool version -> analysis -> class -> metrics); repeat for several files
+--giab-eval FILE ...  the same, for the second dataset (GIAB Tier 1 TR benchmark loci, default mode); its rows carry dataset='giab'
 --timing FILE         timing table of timing.nf for one session (rows: tool, version, rep, wall_s); a tool version is timed in the first --timing session that has it
 --determinism FILE    evaluate/replicate_agreement.py --json output
 """
@@ -45,7 +46,7 @@ METRICS = {
                             lambda r: r['exact_of_truth_loci']),
     'allele_exact': ('Alleles exact length', 'Of the alleles of called loci, the share with exactly the assembly length.', True, lambda r: r['MATCH']),
     'allele_within_1bp': ('Alleles within 1 bp', 'Share of called alleles whose length is within 1 bp of the assembly allele.', True,
-                          lambda r: r['MATCH'] + r['ONE-OFF']),
+                          lambda r: None if r['MATCH'] is None or r['ONE-OFF'] is None else r['MATCH'] + r['ONE-OFF']),   # None: no called allele in this stratum (e.g. mahi-mahi has no 1 bp motifs)
     'seq_exact_of_truth_loci': ('Exact sequence, all truth loci', 'Share of the loci with an assembly genotype where every called allele has exactly the assembly sequence. A locus without a call, or without a usable sequence, counts as wrong. Only tools that write allele sequences take part; the others have no value here.', True,
                                 lambda r: r.get('seq_exact_of_truth_loci')),
     'seq_close_of_truth_loci': ('Sequence ≥ 95 % identical', 'Like the exact sequence share, but a locus also counts when every called allele differs from the assembly allele by at most 5 % of its length (edit distance), which tolerates a few sequence errors. A locus without a call, or without a usable sequence, counts as wrong.', True,
@@ -66,6 +67,8 @@ def main():
     ap.add_argument('--report-id', required=True)
     ap.add_argument('--commit', required=True)
     ap.add_argument('--eval', nargs='+', required=True, metavar='MODE=FILE')
+    ap.add_argument('--giab-eval', nargs='*', default=[], metavar='FILE')
+    ap.add_argument('--giab-info', help='json with the description of the second dataset (loci, truth, how the loci were drawn)')
     ap.add_argument('--timing', nargs='*', default=[])
     ap.add_argument('--determinism')
     ap.add_argument('--pathogenic', help='summarize_pathogenic.py output (aggregates of the pathogenic panel)')
@@ -75,10 +78,10 @@ def main():
 
     tools, metrics = {}, []
     seen = {}
-    for spec in a.eval:
-        mode, _, path = spec.partition('=')
+    specs = [(s.partition('=')[0], s.partition('=')[2], 'main') for s in a.eval] + [('default', f, 'giab') for f in a.giab_eval]
+    for mode, path, dataset in specs:
         if mode not in ('default', 'sensitive'):
-            sys.exit(f'--eval needs default=FILE or sensitive=FILE, got {spec}')
+            sys.exit(f'--eval needs default=FILE or sensitive=FILE, got {mode}={path}')
         for label, by_analysis in json.load(open(path)).items():
             tool, version = label.split(' ', 1)
             if tool in SKIP_TOOLS:
@@ -97,8 +100,8 @@ def main():
                             continue                        # not applicable / not computable: a missing row, never a 0
                         n = (r['n_truth'] if mid == 'exact_of_truth_loci' else r['n_loci'] if mid == 'call_rate'
                              else r['n_truth_seq'] if mid in ('seq_exact_of_truth_loci', 'seq_close_of_truth_loci') else r['n_seq_eval'] if mid == 'mean_edit_distance' else r['n_eval'])
-                        row = dict(tool=key, mode=mode, analysis=analysis, **{'class': CLASSES[cls]}, metric=mid, value=round(v, 5), n=n)
-                        ident = (key, mode, analysis, CLASSES[cls], mid)
+                        row = dict(dataset=dataset, tool=key, mode=mode, analysis=analysis, **{'class': CLASSES[cls]}, metric=mid, value=round(v, 5), n=n)
+                        ident = (dataset, key, mode, analysis, CLASSES[cls], mid)
                         if ident in seen:                  # the same tool version in two evaluation files: the later --eval file supersedes
                             if seen[ident] != row:
                                 print(f'note: {ident} superseded by a later --eval file', file=sys.stderr)
@@ -175,6 +178,12 @@ def main():
     for t in tools.values():
         t['latest'] = newest.get(t['tool']) == t['version']      # the newest version of the tool among those run (the current release)
 
+    datasets = None
+    if a.giab_eval:
+        info = json.load(open(a.giab_info)) if a.giab_info else {}
+        datasets = [dict(id='main', label='benchmark catalog (43,009 loci)', **info.get('main', {})),
+                    dict(id='giab', label='GIAB Tier 1 loci (harder set)', **info.get('giab', {}))]
+
     report = dict(
         schema_version=1, report_id=a.report_id, generated=a.report_id,
         benchmark=dict(repo='https://github.com/wdecoster/TR-Benchmarking', commit=a.commit,
@@ -185,7 +194,7 @@ def main():
                        classes=dict(str='motif 1-6 bp', long='motif > 6 bp')),
         tools=sorted(tools.values(), key=lambda t: (t['tool'], t['version'])),
         metric_defs=[dict(id=k, label=v[0], description=v[1], higher_is_better=v[2], **({'unit': 'bp'} if k == 'mean_edit_distance' else {})) for k, v in METRICS.items()],
-        metrics=metrics, timing=timing, determinism=determinism, pathogenic=pathogenic, notes=a.notes)
+        datasets=datasets, metrics=metrics, timing=timing, determinism=determinism, pathogenic=pathogenic, notes=a.notes)
     with open(a.out, 'w') as fh:
         json.dump(report, fh, indent=1)
     print(f'{len(tools)} tool versions, {len(metrics)} metric rows -> {a.out}', file=sys.stderr)
