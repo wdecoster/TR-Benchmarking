@@ -323,3 +323,19 @@ def test_within_bp_of_truth_loci():
     assert abs(r['exact_of_truth_loci'] - 1 / 5) < 1e-9
     assert abs(r['within_1bp_of_truth_loci'] - 2 / 5) < 1e-9
     assert abs(r['within_3bp_of_truth_loci'] - 3 / 5) < 1e-9
+
+
+def test_treat_standard_vcf(tmp_path):
+    """TREAT branch fix-vcf-format-and-coordinates: POS = BED start (anchor base), ALT = assembled alleles, GT indexes REF + ALT, GT_LEN without anchor."""
+    ref = 'T' + 'CAG' * 10                     # anchor + 30 bp
+    alt = 'T' + 'CAG' * 8                      # anchor + 24 bp
+    p = tmp_path / 'sample.vcf'
+    p.write_text('##fileformat=VCFv4.2\n##source=TREAT (assembly-based)\n##TREAT_coordinates="POS is the BED start"\n'
+                 '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n'
+                 f'chr1\t100\tchr1:100-130\t{ref}\t{alt}\t.\t.\tEND=130;REF_LEN=30\tGT:QC:GT_LEN\t0|1:PASS:30,24\n'
+                 f'chr1\t200\tchr1:200-260\t{"A" * 61}\t.\t.\t.\tEND=260;REF_LEN=60\tGT:QC:GT_LEN\t0|0:NO_ASSEMBLY:60,60\n'
+                 f'chr2\t50\tchr2:50-60\t{"A" * 11}\t.\t.\t.\tEND=60;REF_LEN=10\tGT:QC:GT_LEN\t0|0:PASS:10,10\n')
+    r = C.read_calls('treat', str(p), CAT, 'XY')
+    assert r['chr1-100-130'].lengths == [30, 24] and r['chr1-100-130'].seqs == ['CAG' * 10, 'CAG' * 8]
+    assert r['chr1-200-260'].lengths is None
+    assert r['chr2-50-60'].lengths == [10, 10]

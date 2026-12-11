@@ -197,6 +197,9 @@ def _read_treat(path: str, catalog: Dict[str, Locus], karyotype: str) -> Dict[st
     the VCF supplies the region (ID column, `chr:start-end` = the catalog locus) and the QC status (PASS or NO_ASSEMBLY).
     Needs the run's `-wAss` to equal TREAT_WINDOW (the default). See docs/ADAPTATIONS.md (A-treat-1).
     """
+    with _open(path) as fh:
+        if any(line.startswith('##TREAT_coordinates') for line in fh if line.startswith('#')):
+            return _read_treat_standard(path, catalog, karyotype)
     asm: Dict[str, Dict[int, str]] = {}
     for fa in glob.glob(os.path.join(os.path.dirname(os.path.abspath(path)), 'otter_local_asm', '*.fa')):
         region = None
@@ -234,6 +237,46 @@ def _read_treat(path: str, catalog: Dict[str, Locus], karyotype: str) -> Dict[st
             if karyotype == 'XY' and catalog[key].chrom in HAPLOID_XY:
                 trimmed = trimmed[:1]
             calls[key] = Call([len(x) for x in trimmed], '', trimmed)
+    if n_rec and len(calls) < n_rec / 2:
+        raise ValueError(f'{path}: only {len(calls)} of {n_rec} records are catalog loci for treat')
+    return calls
+
+
+def _read_treat_standard(path: str, catalog: Dict[str, Locus], karyotype: str) -> Dict[str, Call]:
+    """TREAT assembly mode, branch fix-vcf-format-and-coordinates (commit 220ef5b, issues #7 and #9): a standard VCF. POS is the BED start (the
+    1-based position of the anchor base before the BED interval), END the BED end, REF and ALT start with the anchor base, GT indexes
+    [REF] + ALT per haplotype, and GT_LEN excludes the anchor. The call of a haplotype is its sequence without the anchor base (so its
+    length is the length over the catalog interval, as for every other tool); ID is `chr:POS-END`, the catalog locus is `chr-POS-END`.
+    Records whose QC is not PASS are no-calls (reads mode, ALT '.' with GT '.|.', is not supported here). See docs/ADAPTATIONS.md (A-treat-2).
+    """
+    calls: Dict[str, Call] = {}
+    n_rec = 0
+    with _open(path) as fh:
+        for line in fh:
+            if line.startswith('#'):
+                continue
+            n_rec += 1
+            rec = line.rstrip('\n').split('\t')
+            chrom, pos, ref, alt = rec[0], rec[1], rec[3], rec[4]
+            end = next((x[4:] for x in rec[7].split(';') if x.startswith('END=')), None)
+            if end is None:
+                raise ValueError(f'{path}: TREAT record {chrom}:{pos} has no INFO/END')
+            key = f'{chrom}-{pos}-{end}'
+            if key not in catalog:
+                continue
+            fmt = dict(zip(rec[8].split(':'), rec[9].split(':')))
+            if fmt.get('QC') != 'PASS':
+                calls[key] = Call(None, fmt.get('QC', ''))
+                continue
+            alleles = [ref] + ([] if alt == '.' else alt.split(','))
+            gt = fmt['GT'].replace('/', '|').split('|')
+            if '.' in gt or any(int(i) >= len(alleles) for i in gt):
+                calls[key] = Call(None, 'NO_GENOTYPE')
+                continue
+            seqs = [alleles[int(i)][1:].upper() for i in gt]
+            if karyotype == 'XY' and catalog[key].chrom in HAPLOID_XY:
+                seqs = seqs[:1]
+            calls[key] = Call([len(x) for x in seqs], '', seqs)
     if n_rec and len(calls) < n_rec / 2:
         raise ValueError(f'{path}: only {len(calls)} of {n_rec} records are catalog loci for treat')
     return calls
