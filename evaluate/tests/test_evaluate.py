@@ -339,3 +339,20 @@ def test_treat_standard_vcf(tmp_path):
     assert r['chr1-100-130'].lengths == [30, 24] and r['chr1-100-130'].seqs == ['CAG' * 10, 'CAG' * 8]
     assert r['chr1-200-260'].lengths is None
     assert r['chr2-50-60'].lengths == [10, 10]
+
+
+def test_long_homopolymer_catalog_and_analyses(tmp_path):
+    """read_catalog(ref=) flags loci with a run of >= HP_MIN identical bases; the two analyses split the loci and leave nothing out."""
+    fa = tmp_path / 'ref.fa'
+    chr1 = 'ACGT' * 30 + 'A' * 12 + 'ACGT' * 30          # 12 bp homopolymer at 120-132
+    fa.write_text('>chr1\n' + '\n'.join(chr1[i:i + 60] for i in range(0, len(chr1), 60)) + '\n')
+    (tmp_path / 'ref.fa.fai').write_text(f'chr1\t{len(chr1)}\t6\t60\t61\n')
+    bed = tmp_path / 'c.bed'
+    bed.write_text('chr1\t100\t140\tCAG\tchr1-100-140\nchr1\t0\t60\tACGT\tchr1-0-60\nchr1\t118\t145\tA\tchr1-118-145\nchr1\t125\t145\tA\tchr1-125-145\n')
+    cat = C.read_catalog(str(bed), str(fa))
+    assert cat['chr1-100-140'].long_hp and cat['chr1-118-145'].long_hp and not cat['chr1-0-60'].long_hp
+    assert not cat['chr1-125-145'].long_hp            # only 7 bp of the run lie inside this interval
+    assert C.read_catalog(str(bed))['chr1-100-140'].long_hp is False          # without the reference nothing is flagged
+    n = {an: sum(M.ANALYSES[an](l) for l in cat.values()) for an in ('all_loci', 'with_long_homopolymer', 'without_long_homopolymer')}
+    assert n['with_long_homopolymer'] + n['without_long_homopolymer'] == n['all_loci'] == 4
+    assert C.longest_homopolymer('ACGGGGT') == 4 and C.longest_homopolymer('') == 0

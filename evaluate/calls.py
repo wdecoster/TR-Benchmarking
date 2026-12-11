@@ -25,6 +25,7 @@ import gzip
 import os
 from typing import Dict, List, NamedTuple, Optional
 
+HP_MIN = 9      # homopolymer length from which a locus counts as 'with a long homopolymer' (the GIAB second set: 1-2 % of the loci below 9 bp have no tool consensus, 21-74 % above)
 SEQ_TOOLS = ('abacus', 'atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'treat', 'vamos')     # tools whose VCF carries the allele sequences
 TOOLS = ('abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'treat', 'vamos', 'vamos_old')
 
@@ -34,6 +35,7 @@ class Locus(NamedTuple):
     start: int      # 0-based, as in the catalog
     end: int
     motif: str
+    long_hp: bool = False     # the reference interval contains a homopolymer of >= HP_MIN bp (needs the reference: read_catalog(..., ref=))
 
     @property
     def id(self) -> str:
@@ -66,16 +68,55 @@ class Call(NamedTuple):
     seqs: Optional[List[str]] = None    # allele sequences over the catalog interval, one per length; None for length-only tools
 
 
-def read_catalog(path: str) -> Dict[str, Locus]:
-    """chrom, start (0-based), end, motif, ... as in benchmark-catalog-v2.strdust.bed."""
-    loci = {}
-    with open(path) as fh:
+def longest_homopolymer(seq: str) -> int:
+    best = run = 0
+    prev = ''
+    for ch in seq.upper():
+        run = run + 1 if ch == prev else 1
+        prev = ch
+        if run > best:
+            best = run
+    return best
+
+
+def _fasta_index(ref: str) -> Dict[str, tuple]:
+    idx = {}
+    with open(ref + '.fai') as fh:
         for line in fh:
-            if line.startswith('#') or not line.strip():
-                continue
             f = line.rstrip('\n').split('\t')
-            locus = Locus(f[0], int(f[1]), int(f[2]), f[3])
-            loci[locus.id] = locus
+            idx[f[0]] = (int(f[1]), int(f[2]), int(f[3]), int(f[4]))      # length, offset, bases per line, bytes per line
+    return idx
+
+
+def read_catalog(path: str, ref: Optional[str] = None) -> Dict[str, Locus]:
+    """chrom, start (0-based), end, motif, ... as in benchmark-catalog-v2.strdust.bed. With `ref` (an indexed FASTA, the catalog's
+    reference), `Locus.long_hp` is set for the loci whose reference interval holds a homopolymer of HP_MIN bp or more (any base; the
+    longest run inside the catalog interval itself, none from the flanks)."""
+    loci = {}
+    idx = _fasta_index(ref) if ref else None
+    fa = open(ref, 'rb') if ref else None
+    try:
+        with open(path) as fh:
+            for line in fh:
+                if line.startswith('#') or not line.strip():
+                    continue
+                f = line.rstrip('\n').split('\t')
+                start, end = int(f[1]), int(f[2])
+                hp = False
+                if idx is not None:
+                    length, off, lb, lw = idx[f[0]]
+                    if end > length:
+                        raise ValueError(f'{path}: {f[0]}:{start}-{end} is outside the reference ({length} bp)')
+                    first = off + (start // lb) * lw + start % lb
+                    last = off + ((end - 1) // lb) * lw + (end - 1) % lb
+                    fa.seek(first)
+                    seq = fa.read(last - first + 1).replace(b'\n', b'').replace(b'\r', b'').decode()
+                    hp = longest_homopolymer(seq) >= HP_MIN
+                locus = Locus(f[0], start, end, f[3], hp)
+                loci[locus.id] = locus
+    finally:
+        if fa:
+            fa.close()
     return loci
 
 

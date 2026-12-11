@@ -38,7 +38,11 @@ def pair_alleles(tool: Sequence[int], truth: Sequence[int]) -> List[Tuple[int, i
 ANALYSES = {
     'all_loci': lambda l: True,                          # the main analysis: every catalog locus, nothing left out
     'no_homopolymers': lambda l: len(l.motif) > 1,       # the same without 1 bp motifs, for every tool alike
+    # these two need the reference (evaluate.py --ref; Locus.long_hp): split by a homopolymer of >= calls.HP_MIN bp inside the catalog interval
+    'without_long_homopolymer': lambda l: not l.long_hp,
+    'with_long_homopolymer': lambda l: l.long_hp,
 }
+REF_ANALYSES = ('without_long_homopolymer', 'with_long_homopolymer')
 
 
 def concordance(calls: Dict[str, Call], truth: Dict[str, List[int]], catalog: Dict[str, Locus],

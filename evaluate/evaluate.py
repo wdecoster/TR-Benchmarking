@@ -83,9 +83,11 @@ def main():
     ap.add_argument('--karyotype', default='XY', choices=['XX', 'XY'], help='haploid chrX/chrY for XY')
     ap.add_argument('--truth')
     ap.add_argument('--truth-seq', help='assembly allele sequences (truth_from_assembly.py --seq-out): adds the sequence-level metrics')
+    ap.add_argument('--ref', help='indexed reference FASTA of the catalog: adds the analyses with and without a homopolymer of >= %d bp in the locus (calls.HP_MIN)' % C.HP_MIN)
     ap.add_argument('--json')
     a = ap.parse_args()
-    catalog = C.read_catalog(a.catalog)
+    catalog = C.read_catalog(a.catalog, a.ref)
+    analyses = [an for an in M.ANALYSES if a.ref or an not in M.REF_ANALYSES]
     truth = read_truth(a.truth) if a.truth else {}
     seq_truth = read_truth_seq(a.truth_seq) if a.truth_seq else None
     out = {}
@@ -101,9 +103,9 @@ def main():
         sys.exit(f'no tool outputs for sample {a.sample} under {a.results}')
     for tool, version, path in found:
         calls = C.read_calls(tool, path, catalog, a.karyotype)
-        out[f'{tool} {version}'] = {an: M.concordance(calls, truth, catalog, C.not_supported(tool, catalog), an) for an in M.ANALYSES}
+        out[f'{tool} {version}'] = {an: M.concordance(calls, truth, catalog, C.not_supported(tool, catalog), an) for an in analyses}
         if seq_truth is not None:
-            for an in M.ANALYSES:
+            for an in analyses:
                 sq = M.sequence_concordance(calls, seq_truth, catalog, an, has_sequences=C.writes_sequences(tool))
                 if sq:
                     for cls, r in sq.items():

@@ -34,7 +34,9 @@ workflow {
              file(params.catalog, checkIfExists: true),
              file(params.truth, checkIfExists: true),
              params.truth_seq ? file(params.truth_seq, checkIfExists: true) : file("${projectDir}/../assets/NO_FILE"),
-             file(projectDir))
+             file(projectDir),
+             file(params.ref, checkIfExists: true),
+             file("${params.ref}.fai", checkIfExists: true))
 }
 
 process evaluate_results {
@@ -49,6 +51,8 @@ process evaluate_results {
     path truth
     path truth_seq
     path evalcode, stageAs: 'evalcode'
+    path ref
+    path fai
 
     output:
     path "evaluation.${params.mode}.${label}.tsv"
@@ -58,6 +62,6 @@ process evaluate_results {
     def seq = params.truth_seq ? "--truth-seq ${truth_seq}" : ''
     """
     python3 evalcode/evaluate.py --catalog ${catalog} --results results --sample ${params.sample} --karyotype ${params.karyotype} \\
-        --truth ${truth} ${seq} --json evaluation.${params.mode}.${label}.json > evaluation.${params.mode}.${label}.tsv
+        --truth ${truth} ${seq} --ref ${ref} --json evaluation.${params.mode}.${label}.json > evaluation.${params.mode}.${label}.tsv
     """
 }
