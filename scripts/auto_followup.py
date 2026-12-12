@@ -113,7 +113,7 @@ def resolve_container(old, new_version):
             page += 1
         if not tags:
             return None
-        build = lambda t: int(re.search(r'_(\d+)$', t).group(1)) if re.search(r'_(\d+)$', t) else -1
+        build = lambda t: int(re.search(r'_(\d+)(?:-[a-z0-9]+)?$', t).group(1)) if re.search(r'_(\d+)(?:-[a-z0-9]+)?$', t) else -1     # quay lists a new bioconda build first as '..._1-amd64' (2026-12-11 medaka 2.3.0: the driver took '_0')
         return f'{m.group(1)}:{max(tags, key=build)}'
     m = re.match(r'^(ghcr\.io/([^:]+)):', old)
     if m:
