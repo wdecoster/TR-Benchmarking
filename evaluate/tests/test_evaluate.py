@@ -237,19 +237,6 @@ def test_negative_length_is_not_a_call_and_partial_haploid_genotype_is_consisten
     assert c.lengths == [33] and c.seqs == ['CAG' * 11]
 
 
-if __name__ == '__main__':      # runs without pytest: python3 tests/test_evaluate.py
-    import inspect
-    import pathlib
-    import tempfile
-    n = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith('test_') and callable(fn):
-            with tempfile.TemporaryDirectory() as d:
-                fn(pathlib.Path(d)) if inspect.signature(fn).parameters else fn()
-            n += 1
-    print(f'{n} tests passed')
-
-
 def test_sequence_close_allows_five_percent_edit_distance_per_allele():
     cat = {'chr1-100-160': C.Locus('chr1', 100, 160, 'CAG'), 'chr1-200-260': C.Locus('chr1', 200, 260, 'CAG')}
     ref = 'CAG' * 20                                                         # 60 bp
@@ -341,6 +328,24 @@ def test_treat_standard_vcf(tmp_path):
     assert r['chr2-50-60'].lengths == [10, 10]
 
 
+def test_tandemtwister_vcf(tmp_path):
+    cat = {'chr1-100-106': C.Locus('chr1', 100, 106, 'CAG'), 'chr1-200-206': C.Locus('chr1', 200, 206, 'CAG'),
+           'chr1-300-306': C.Locus('chr1', 300, 306, 'CAG'), 'chrX-50-56': C.Locus('chrX', 50, 56, 'CAG')}
+    hdr = '##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n'
+    rows = [
+        'chr1\t100\tchr1:100-106\tACAGCAG\tACAGCAGCAG\t.\tPASS\t.\tGT\t0/1',       # het: reference + 3 bp longer
+        'chr1\t200\tchr1:200-206\tACAGCAG\t.\t.\tPASS\t.\tGT\t0/0',                # homozygous reference
+        'chr1\t300\tchr1:300-306\tACAGCAG\tACAGCAGCAG\t.\tLOWQUAL\t.\tGT\t1/1',   # filtered
+        'chrX\t50\tchrX:50-56\tACAGCAG\tACAG,ACAGCAGCAGCAG\t.\tPASS\t.\tGT\t2/1']  # haploid on XY: first allele only
+    v = tmp_path / 's.vcf'
+    v.write_text(hdr + '\n'.join(rows) + '\n')
+    calls = C.read_calls('tandemtwister', str(v), cat, 'XY')
+    assert calls['chr1-100-106'].lengths == [6, 9] and calls['chr1-100-106'].seqs == ['CAGCAG', 'CAGCAGCAG']
+    assert calls['chr1-200-206'].lengths == [6, 6]
+    assert calls['chr1-300-306'].lengths is None
+    assert calls['chrX-50-56'].lengths == [12]
+
+
 def test_long_homopolymer_catalog_and_analyses(tmp_path):
     """read_catalog(ref=) flags loci with a run of >= HP_MIN identical bases; the two analyses split the loci and leave nothing out."""
     fa = tmp_path / 'ref.fa'
@@ -356,3 +361,16 @@ def test_long_homopolymer_catalog_and_analyses(tmp_path):
     n = {an: sum(M.ANALYSES[an](l) for l in cat.values()) for an in ('all_loci', 'with_long_homopolymer', 'without_long_homopolymer')}
     assert n['with_long_homopolymer'] + n['without_long_homopolymer'] == n['all_loci'] == 4
     assert C.longest_homopolymer('ACGGGGT') == 4 and C.longest_homopolymer('') == 0
+
+
+if __name__ == '__main__':      # runs without pytest: python3 tests/test_evaluate.py
+    import inspect
+    import pathlib
+    import tempfile
+    n = 0
+    for name, fn in sorted(globals().items()):
+        if name.startswith('test_') and callable(fn):
+            with tempfile.TemporaryDirectory() as d:
+                fn(pathlib.Path(d)) if inspect.signature(fn).parameters else fn()
+            n += 1
+    print(f'{n} tests passed')

@@ -131,3 +131,13 @@ lowered the 3.1.1 numbers (exact over all truth loci 95.8 to 95.6 %, STR class 8
 - **What:** `main.nf` no longer has `--truth`, `--truth_seq`, `--truth_sample`, `--eval_container` or the process `evaluate_calls` (added 2026-11-28). Evaluation is `evaluate/evaluate.nf` only.
 - **Why:** the step was never used for a published result (all evaluations came from `evaluate.nf`) and failed on its first real run: the staged file name already carried the `toolout/` prefix (`toolout/toolout/<vcf>`). Nothing needs it, so it was removed instead of repaired.
 - **Effect:** none on any result. `evaluate/evaluate.py`'s `--vcf/--tool/--version` mode stays (it is a valid way to evaluate a single VCF from the command line).
+
+### A-tandemtwister-1: reading TandemTwister's VCF (0.3.0 convention)
+- **What:** `evaluate/calls.py` `_read_tandemtwister` reads ID `chr:start-end`, REF with one anchor base before the catalog interval, and GT into REF + ALT (ALT lists only alleles that differ from REF; `.` for a homozygous reference call). The anchor base is removed from every allele. FILTER other than PASS or a missing GT is a no-call; chrX/chrY of an XY sample use the first allele.
+- **Why:** this is the layout of 0.3.0 (release notes: before, a heterozygous call with a reference allele pointed GT to the wrong ALT). VCFs of 0.1.0 and 0.2.0 are not read correctly by this reader.
+- **Effect:** none on the tool's calls.
+
+### A-tandemtwister-2: motifs in the orientation of the reference
+- **What:** `scripts/tandemtwister_motifs.py` writes the motif file for TandemTwister: each catalog motif is replaced by its reverse complement when the reference interval holds more k-mers of the rotations of the reverse complement than of the motif.
+- **Why:** TandemTwister searches only the forward strand of the reference; a 1-3 bp motif that is not found in the reference orientation gives no path and no VCF record (author's answer, Lionward/tandemtwister#16). The catalog's motif strand is arbitrary (about half of the 43,009 motifs are flipped).
+- **Effect:** none on the catalog or the truth; only the input motifs of this tool change. The run with the unoriented motifs (0.2.0, 83.2 % called) is superseded.

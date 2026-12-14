@@ -26,8 +26,8 @@ import os
 from typing import Dict, List, NamedTuple, Optional
 
 HP_MIN = 9      # homopolymer length from which a locus counts as 'with a long homopolymer' (the GIAB second set: 1-2 % of the loci below 9 bp have no tool consensus, 21-74 % above)
-SEQ_TOOLS = ('abacus', 'atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'treat', 'vamos')     # tools whose VCF carries the allele sequences
-TOOLS = ('abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'treat', 'vamos', 'vamos_old')
+SEQ_TOOLS = ('abacus', 'atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'tandemtwister', 'treat', 'vamos')     # tools whose VCF carries the allele sequences
+TOOLS = ('abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'tandemtwister', 'treat', 'vamos', 'vamos_old')
 
 
 class Locus(NamedTuple):
@@ -323,6 +323,42 @@ def _read_treat_standard(path: str, catalog: Dict[str, Locus], karyotype: str) -
     return calls
 
 
+def _read_tandemtwister(path: str, catalog: Dict[str, Locus], karyotype: str) -> Dict[str, Call]:
+    """TandemTwister 0.3.0 (`germline`, VCF). ID is `chr:start-end` of the catalog interval (0-based start, so the catalog locus is `chr-start-end`).
+    REF is the reference over [start-1, end) (one anchor base before the interval); ALT lists only the alleles that differ from REF, each once
+    (`.` for a homozygous reference call), and GT points into REF + ALT, so allele i of the call is that sequence without the anchor base.
+    This is the 0.3.0 convention: in 0.1.0 and 0.2.0 ALT listed the two haplotypes and a heterozygous call with one reference allele pointed
+    to the wrong ALT (author's release notes), so VCFs of those versions are not read correctly here. FILTER other than PASS or a missing GT is a
+    no-call; loci without a record are not called. See docs/ADAPTATIONS.md (A-tandemtwister-1).
+    """
+    calls: Dict[str, Call] = {}
+    n_rec = 0
+    with _open(path) as fh:
+        for line in fh:
+            if line.startswith('#'):
+                continue
+            n_rec += 1
+            rec = line.rstrip('\n').split('\t')
+            key = rec[2].replace(':', '-')
+            if key not in catalog:
+                continue
+            gt = _gt(dict(zip(rec[8].split(':'), rec[9].split(':'))).get('GT', '.')) if len(rec) > 9 else None
+            if rec[6] != 'PASS' or gt is None:
+                calls[key] = Call(None, rec[6] if rec[6] != 'PASS' else 'NO_GT')
+                continue
+            alleles = [rec[3]] + ([] if rec[4] in ('.', '') else rec[4].split(','))
+            if karyotype == 'XY' and catalog[key].chrom in HAPLOID_XY:
+                gt = gt[:1]
+            if any(g is None or g >= len(alleles) for g in gt):
+                calls[key] = Call(None, 'BAD_GT')
+                continue
+            seqs = [alleles[g][1:].upper() for g in gt]
+            calls[key] = Call([len(x) for x in seqs], '', seqs)
+    if n_rec and len(calls) < n_rec / 2:
+        raise ValueError(f'{path}: only {len(calls)} of {n_rec} records are catalog loci for tandemtwister')
+    return calls
+
+
 def read_calls(tool: str, path: str, catalog: Dict[str, Locus], karyotype: str = 'XY') -> Dict[str, Call]:
     """Calls of one VCF, keyed by catalog locus ID. Records of loci that are not in the catalog are ignored, but
     at least half of the records must be in it (a different key scheme would otherwise read as "no calls").
@@ -334,6 +370,8 @@ def read_calls(tool: str, path: str, catalog: Dict[str, Locus], karyotype: str =
     """
     if tool not in TOOLS:
         raise ValueError(f'unknown tool {tool}')
+    if tool == 'tandemtwister':
+        return _read_tandemtwister(path, catalog, karyotype)
     if tool == 'treat':
         return _read_treat(path, catalog, karyotype)
     tool = {'inquistr_unphased': 'inquistr', 'vamos_old': 'vamos'}.get(tool, tool)      # same output format (vamos 2.1.7 next to 3.x)
