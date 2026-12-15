@@ -43,7 +43,7 @@ if (!(params.mode in ['default', 'sensitive'])) die("--mode must be 'default' or
 if (!params.version_set) die("choose a version profile: -profile ...,paper or ...,current")
 
 def selected = params.tools.tokenize(',')*.trim()
-def known = ['abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'vamos', 'vamos_old']
+def known = ['abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'treat', 'vamos', 'vamos_old']
 selected.each { if (!(it in known)) die("unknown tool '${it}' (known: ${known.join(',')})") }
 selected.each { if (!params.tool_versions.containsKey(it)) die("tool '${it}' has no entry in version set '${params.version_set}'") }
 
@@ -95,6 +95,7 @@ workflow {
     if ('straglr' in selected)   straglr(samples, ref, fai, file(cat('strglr.bed')))
     if ('strdust' in selected)   strdust(samples, ref, fai, file(cat('strdust.bed')))
     if ('strkit' in selected)    strkit(samples, ref, fai, file(cat('strkit.bed')))
+    if ('treat' in selected)     treat(samples, ref, fai, file(cat('treat.bed')))
     if ('vamos' in selected) {
         vamos(samples, ref, fai, file(cat('vamos.bed')), 'vamos', refcache)
         vamos_fix(vamos.out.raw, ref, fai, file("${projectDir}/scripts/${params.tool_versions.vamos.fix_script}"), 'vamos')
@@ -312,6 +313,27 @@ process strkit {
 
     script:
     TrCommands.script('strkit', params.tool_versions.strkit, [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive])
+}
+
+process treat {
+    tag "${sample}"
+    container params.tool_versions.treat.container
+    cpus params.threads
+    memory { 16.GB * task.attempt }
+    publishDir outFor('treat'), mode: 'copy'
+
+    input:
+    tuple val(sample), path(aln), path(idx), val(karyotype)
+    path ref
+    path fai
+    path catalog
+
+    output:
+    // the VCF (bgzip + index) and the run log; the otter assemblies and the temporary BAMs stay in the work directory
+    path "${sample}.treat/{sample.vcf.gz,sample.vcf.gz.tbi,treat_run.log}"
+
+    script:
+    TrCommands.script('treat', params.tool_versions.treat, [sample: sample, aln: aln, ref: ref, catalog: catalog, karyotype: karyotype, cpus: task.cpus, sensitive: sensitive])
 }
 
 // vamos 3.x (process 'vamos') and 2.1.7 (process 'vamos_old'): same command apart from -Z

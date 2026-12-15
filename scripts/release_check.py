@@ -29,12 +29,13 @@ SOURCES = {
     'straglr':  dict(github='bcgsc/straglr', bioconda='straglr'),
     'strdust':  dict(github='wdecoster/STRdust', bioconda='strdust'),
     'strkit':   dict(github='davidlougheed/strkit'),
+    'treat':    dict(github='holstegelab/TREAT'),
     'vamos':    dict(github='ChaissonLab/vamos', bioconda='vamos'),
     'abacus':   dict(github='MOMA-AUH/abacus', bioconda='abacus-str'),
 }
 # tools in the config that are not (or not yet) on the dashboard, with the reason, and tools not in the config that are watched
 NOT_ON_DASHBOARD = {'abacus': 'waiting for 3.1.0 (decision 2026-12-08)', 'straglr': 'legacy, not rerun (too slow)'}
-WATCH = {'treat': dict(github='holstegelab/TREAT', note='on the radar; open issues holstegelab/TREAT #7, #8, #9')}
+WATCH = {}
 HEARTBEAT_DAYS = 21
 SKIP = {'inquistr_unphased', 'mosdepth', 'pysam'}     # same version as inquistr / helper tools
 

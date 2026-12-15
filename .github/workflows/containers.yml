@@ -1,4 +1,4 @@
-# Builds the tool images that no registry provides in a working form (ATaRVa; mahi-mahi; inquiSTR and STRdust releases without a
+# Builds the tool images that no registry provides in a working form (ATaRVa; mahi-mahi; TREAT; inquiSTR and STRdust releases without a
 # bioconda image yet; medaka 2.1.1 with the
 # pyabpoa it requires) and pushes them to ghcr.io. For ATaRVa the date pins the dependency resolution to the day after the release.
 name: containers
@@ -68,6 +68,28 @@ jobs:
             PYABPOA_VERSION=${{ matrix.pyabpoa }}
             PYTHON_VERSION=${{ matrix.python }}
           tags: ghcr.io/${{ github.repository_owner }}/medaka:${{ matrix.tag }}
+          push: true
+
+  treat:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - version: '2.0.0'
+            branch: 'v2.0.0'     # release tag; otter 99e49f4 and TRF 355c1f9 are pinned in the Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: containers/treat
+          build-args: |
+            TREAT_BRANCH=${{ matrix.branch }}
+          tags: ghcr.io/${{ github.repository_owner }}/treat:${{ matrix.version }}
           push: true
 
   strdust:

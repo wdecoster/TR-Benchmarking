@@ -3,7 +3,7 @@
  * single process), so the benchmark and the timing runs execute exactly the same commands.
  *
  *   script(tool, v, a)
- *     tool: abacus, atarva, inquistr, inquistr_unphased, longtr, mahimahi, medaka, straglr, strdust, strkit, vamos, vamos_old
+ *     tool: abacus, atarva, inquistr, inquistr_unphased, longtr, mahimahi, medaka, straglr, strdust, strkit, treat, vamos, vamos_old
  *     v:    the tool's entry in params.tool_versions (version, container, cmd, unphased, extra, ...)
  *     a:    sample, aln, ref, catalog, karyotype (XX/XY), cpus, sensitive (boolean),
  *           haplotagged (boolean, default true; mahi-mahi and inquiSTR refuse reads without HP tags unless told otherwise)
@@ -34,6 +34,7 @@ class TrCommands {
             case 'straglr': return "${sample}.vcf"
             case 'strdust': return "${sample}.strdust.sorted.vcf"
             case 'strkit':  return sensitive ? "${sample}.strkit-min_read_1.vcf" : "${sample}.strkit.vcf"
+            case 'treat':   return "${sample}.treat/sample.vcf.gz"      // TREAT names the VCF of an output folder sample.vcf.gz (sample name: -n)
             case 'vamos':
             case 'vamos_old': return "${sample}.vamos.vcf"
         }
@@ -53,6 +54,7 @@ class TrCommands {
             case 'straglr': return 'strglr.bed'
             case 'strdust': return 'strdust.bed'
             case 'strkit':  return 'strkit.bed'
+            case 'treat':   return 'treat.bed'      // chrom, start, end, ID
             case 'vamos':
             case 'vamos_old': return 'vamos.bed'
         }
@@ -184,6 +186,13 @@ class TrCommands {
                 """.stripIndent()
             return """
             strkit call ${aln} --ploidy ${karyotype} --realign --sex-chr ${karyotype} --ref ${ref} --loc ${catalog} --vcf ${sample}.strkit.vcf --processes ${cpus}
+            """.stripIndent()
+
+        case 'treat':
+            // TREAT >= 2.0.0 reads CRAM directly (it extracts the reads of the catalog loci into temporary BAMs and removes them at the end; the
+            // image's samtools is 1.22.1). Default settings, assembly mode (otter); no -p: chrX/chrY of XY samples are handled by the evaluation.
+            return """
+            ${v.cmd ?: 'python /app/treat/bin/TREAT.py'} assembly -b ${catalog} -i ${aln} -o ${sample}.treat -r ${ref} -t ${cpus} -n ${sample} ${TOOL_ERR}
             """.stripIndent()
 
         case 'vamos':
