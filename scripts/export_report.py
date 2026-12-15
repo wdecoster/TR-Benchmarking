@@ -25,7 +25,7 @@ TOOLS = {
     'inquistr_unphased': ('inquiSTR (unphased)', 'length-only', True, False), 'longtr': ('LongTR', 'sequence', False, False),
     'mahimahi': ('mahi-mahi', 'length-only', False, False), 'medaka': ('medaka tandem', 'sequence', False, False),
     'straglr': ('Straglr', 'length-only', False, True), 'strdust': ('STRdust', 'sequence', True, False),
-    'strkit': ('STRkit', 'sequence', False, False), 'vamos': ('vamos', 'sequence', False, False),
+    'strkit': ('STRkit', 'sequence', False, False), 'treat': ('TREAT', 'sequence', False, False), 'vamos': ('vamos', 'sequence', False, False),
 }
 # version sets of conf/versions_paper.config: the versions of the benchmark paper
 PAPER = {'atarva': '0.5.0', 'longtr': '1.2', 'medaka': '2.1.1', 'straglr': '1.5.5', 'strdust': '0.16.0', 'strkit': '0.24.2', 'vamos': '3.0.5'}
