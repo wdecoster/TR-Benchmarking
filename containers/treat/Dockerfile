@@ -18,6 +18,7 @@ RUN sed -i -e 's|deb.debian.org|archive.debian.org|g' -e 's|security.debian.org|
 RUN apt-get update && \
         apt-get install -y --no-install-recommends \
         curl \
+        procps \
         ca-certificates \
         bzip2 \
         gcc \
