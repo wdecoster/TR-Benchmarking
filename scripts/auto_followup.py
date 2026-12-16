@@ -114,7 +114,9 @@ def resolve_container(old, new_version):
         if not tags:
             return None
         build = lambda t: int(re.search(r'_(\d+)(?:-[a-z0-9]+)?$', t).group(1)) if re.search(r'_(\d+)(?:-[a-z0-9]+)?$', t) else -1     # quay lists a new bioconda build first as '..._1-amd64' (2026-12-11 medaka 2.3.0: the driver took '_0')
-        return f'{m.group(1)}:{max(tags, key=build)}'
+        tags = [t for t in tags if not t.endswith('-arm64')]
+        # on a tie prefer the explicit '-amd64' tag: bioconda's plain '..._1' tag can be an index without a linux/amd64 child (2026-12-16 medaka 2.3.0: 'no child with platform linux/amd64')
+        return f'{m.group(1)}:{max(tags, key=lambda t: (build(t), t.endswith("-amd64")))}'
     m = re.match(r'^(ghcr\.io/([^:]+)):', old)
     if m:
         try:
