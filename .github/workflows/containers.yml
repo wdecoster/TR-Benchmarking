@@ -71,6 +71,8 @@ jobs:
           push: true
 
   treat:
+    # Disabled until the TREAT authors answer holstegelab/TREAT#16 (the repository has no license; do not publish an image before that).
+    if: false
     runs-on: ubuntu-latest
     strategy:
       matrix:
