@@ -207,7 +207,7 @@ def check_smoke(outdir, tool, version):
 
 # ---------------------------------------------------------------- gates
 def metric_rows(report, key):
-    return {(m['analysis'], m['class'], m['metric']): m['value'] for m in report['metrics'] if m['tool'] == key and m['mode'] == 'default' and m['value'] is not None}
+    return {(m['analysis'], m['class'], m['metric']): m['value'] for m in report['metrics'] if m['tool'] == key and m['mode'] == 'default' and m['value'] is not None and m.get('dataset', 'main') == 'main'}     # main dataset only: since 2026-12-11 the report also holds GIAB rows, which overwrote the HG002 baseline
 
 
 def latest_published():
