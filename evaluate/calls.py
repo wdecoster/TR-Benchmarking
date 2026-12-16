@@ -163,8 +163,8 @@ def _key(tool: str, rec, info: Dict[str, str]) -> str:
         return f'{chrom}-{info["START"]}-{info["END"]}'
     if tool == 'strkit':
         return f'{chrom}-{info["BED_START"]}-{info["BED_END"]}'
-    if tool == 'straglr':
-        return f'{chrom}-{pos}-{info["END"]}'       # straglr writes the 0-based start as POS
+    if tool in ('straglr', 'treat'):
+        return f'{chrom}-{pos}-{info["END"]}'       # straglr and TREAT write the 0-based catalog start as POS
     return f'{chrom}-{pos - 1}-{info["END"]}'       # inquistr, vamos: 1-based POS, END as in the catalog
 
 
@@ -239,8 +239,11 @@ def _read_treat(path: str, catalog: Dict[str, Locus], karyotype: str) -> Dict[st
     Needs the run's `-wAss` to equal TREAT_WINDOW (the default). See docs/ADAPTATIONS.md (A-treat-1).
     """
     with _open(path) as fh:
-        if any(line.startswith('##TREAT_coordinates') for line in fh if line.startswith('#')):
-            return _read_treat_standard(path, catalog, karyotype)
+        for line in fh:       # the VCF of v2.0.0 has the ##TREAT_coordinates header; the header-less records that timing.nf keeps are recognised by FORMAT (':' separated, not ';')
+            if line.startswith('##TREAT_coordinates') or (not line.startswith('#') and line.split('\t')[8].startswith('GT:')):
+                return _read_treat_standard(path, catalog, karyotype)
+            if not line.startswith('#'):
+                break
     asm: Dict[str, Dict[int, str]] = {}
     for fa in glob.glob(os.path.join(os.path.dirname(os.path.abspath(path)), 'otter_local_asm', '*.fa')):
         region = None
