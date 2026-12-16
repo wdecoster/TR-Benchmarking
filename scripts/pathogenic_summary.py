@@ -6,7 +6,7 @@ Replaces the manual sequence of extract_pathogenic.py --overlap, extract_pathoge
   1. stages the VCFs of the tool's current version (conf/versions_current.config, or --versions) in <work>/<mode>/<tool>/ (vamos: the fixed VCFs,
      STRdust: the sorted VCFs), because extract_pathogenic.py takes the tool from the parent folder name;
   2. extracts the known-expansion locus of every sample: extract_pathogenic.py --overlap (allele sequences from REF/ALT) for atarva, longtr, medaka,
-     strdust, strkit, vamos; extract_pathogenic_lengths.py (FRB / BPCN / INFO/CONS) for inquistr_unphased, mahimahi, abacus;
+     strdust, strkit, treat, vamos; extract_pathogenic_lengths.py (FRB / BPCN / INFO/CONS) for inquistr_unphased, mahimahi, abacus;
   3. a tool that has VCFs in a mode but no record at any panel locus gets a row with 0 genotypes (summarize_pathogenic.py --no-records);
   4. summarize_pathogenic.py: aggregates only (no sample IDs).
 
@@ -24,9 +24,9 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SEQ_TOOLS = ['atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'vamos', 'vamos_old']
+SEQ_TOOLS = ['atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'treat', 'vamos', 'vamos_old']
 LEN_TOOLS = ['inquistr_unphased', 'mahimahi', 'abacus']
-PATTERN = {'vamos': '*.vamos.fixed.vcf', 'vamos_old': '*.vamos.fixed.vcf', 'strdust': '*.strdust.sorted.vcf', 'longtr': '*.vcf.gz'}
+PATTERN = {'vamos': '*.vamos.fixed.vcf', 'vamos_old': '*.vamos.fixed.vcf', 'strdust': '*.strdust.sorted.vcf', 'longtr': '*.vcf.gz', 'treat': '*.treat/sample.vcf.gz'}   # treat: one folder per sample, staged below as <sample>.treat.vcf.gz
 
 
 def versions_from_config(path):
@@ -78,7 +78,8 @@ def main():
                 stage = os.path.join(work, mode, tool)
                 os.makedirs(stage, exist_ok=True)
                 for f in files:
-                    link = os.path.join(stage, os.path.basename(f))
+                    name = os.path.basename(os.path.dirname(f)) + '.vcf.gz' if tool == 'treat' else os.path.basename(f)
+                    link = os.path.join(stage, name)
                     if not os.path.lexists(link):
                         os.symlink(os.path.abspath(f), link)
                 seq_files[tool] = (stage, len(files))
