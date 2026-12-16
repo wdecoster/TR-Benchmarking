@@ -196,7 +196,7 @@ def vcf_records(path):
 
 
 def check_smoke(outdir, tool, version):
-    files = [f for f in glob.glob(f'{outdir}/default/{tool}/{version}/**/*', recursive=True) if re.search(r'\.vcf(\.gz)?$', f)]
+    files = [f for f in glob.glob(f'{outdir}/default/{tool}/{version}/**/*', recursive=True) if re.search(r'\.vcf(\.gz)?$', f) and os.path.isfile(f)]     # files only: medaka writes a DIRECTORY named <sample>.medaka.vcf (its VCF is inside)
     if not files:
         raise Stop('failed', 'smoke', 'no VCF written')
     n = sum(vcf_records(f) for f in files)
