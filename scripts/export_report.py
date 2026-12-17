@@ -15,24 +15,22 @@ no per-locus rows, no calls, no server paths.
 """
 import argparse
 import json
+import os
 import statistics
 import sys
 from collections import defaultdict
 
-# tool -> (label, output kind, developed by the maintainer of this benchmark, legacy)
-TOOLS = {
-    'abacus': ('abacus', 'sequence', False, False), 'atarva': ('ATaRVa', 'sequence', False, False), 'inquistr': ('inquiSTR', 'length-only', True, False),   # the unphased mode is not exported (SKIP_TOOLS)
-    'inquistr_unphased': ('inquiSTR (unphased)', 'length-only', True, False), 'longtr': ('LongTR', 'sequence', False, False),
-    'mahimahi': ('mahi-mahi', 'length-only', False, False), 'medaka': ('medaka tandem', 'sequence', False, False),
-    'straglr': ('Straglr', 'length-only', False, True), 'strdust': ('STRdust', 'sequence', True, False),
-    'strkit': ('STRkit', 'sequence', False, False), 'treat': ('TREAT', 'sequence', False, False), 'vamos': ('vamos', 'sequence', False, False),
-}
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'evaluate'))
+import registry
+
+# tool -> (label, output kind, developed by the maintainer of this benchmark, legacy): from tools.json (tools with a label)
+TOOLS = registry.with_label()
 # version sets of conf/versions_paper.config: the versions of the benchmark paper
 PAPER = {'atarva': '0.5.0', 'longtr': '1.2', 'medaka': '2.1.1', 'straglr': '1.5.5', 'strdust': '0.16.0', 'strkit': '0.24.2', 'vamos': '3.0.5'}
 
 # inquiSTR is shown with the setting that is better on the single-flow-cell input (phased, 2026-12-07; the pooled input's inconsistent HP/PS tags had made unphased look better), under the name inquiSTR; the unphased results stay in the repository
 # abacus 3.0.0 is left out until 3.1.0 (decision 2026-12-08: its developers are fixing the repeat-edge handling and the catalog advice changed the result)
-SKIP_TOOLS = {'inquistr_unphased', 'abacus'}
+SKIP_TOOLS = {t for t, e in registry.tools().items() if e.get('on_dashboard') is False}     # tools.json: on_dashboard false
 # versions that were timed as an extra and are not on the dashboard (inquiSTR 0.31.0: timed in the 2026-12-05 session next to 0.33.0)
 # STRdust 1.5.0 (pre-release phase of 1.6.0) and 1.4.2 (user 2026-12-08: replaced by 1.6.0, no panel row) are not on the dashboard
 SKIP_VERSIONS = {('inquistr', '0.31.0'), ('strdust', '1.5.0'), ('strdust', '1.4.2')}

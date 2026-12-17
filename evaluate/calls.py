@@ -25,8 +25,10 @@ import gzip
 import os
 from typing import Dict, List, NamedTuple, Optional
 
+import registry
+
 HP_MIN = 9      # homopolymer length from which a locus counts as 'with a long homopolymer' (the GIAB second set: 1-2 % of the loci below 9 bp have no tool consensus, 21-74 % above)
-SEQ_TOOLS = ('abacus', 'atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'tandemtwister', 'treat', 'vamos')     # tools whose VCF carries the allele sequences
+SEQ_TOOLS = tuple(t for t in registry.names(sequences=True) if not registry.tools()[t].get('alias_of'))     # tools whose VCF carries the allele sequences (tools.json; aliases such as vamos_old are mapped in writes_sequences)
 TOOLS = ('abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'tandemtwister', 'treat', 'vamos', 'vamos_old')
 
 
@@ -150,22 +152,29 @@ def _ints(text: str) -> List[Optional[int]]:
     return out
 
 
+def _prefix3(rec, info):
+    id_ = rec[2]
+    return '-'.join(id_.split('-')[:3]) if id_.count('-') == 2 else None
+
+
+# how a record is matched to its catalog locus (chrom-start0-end); the rule of a tool is its "locus_key" in tools.json.
+# A rule that returns None (strdust/longtr records without a catalog ID) falls back to pos1_end.
+KEY_RULES = {
+    'id_prefix3': _prefix3,
+    'locusid': lambda rec, info: info['LOCUSID'],       # abacus: the LocusId of its JSON catalog = our ID
+    'repid': lambda rec, info: info['REPID'],           # mahi-mahi: the catalog's own locus ID
+    'medaka_id': lambda rec, info: '_'.join(rec[2].split('_')[:3]).replace('_', '-'),
+    'atarva_info': lambda rec, info: f'{rec[0]}-{info["START"]}-{info["END"]}',
+    'strkit_info': lambda rec, info: f'{rec[0]}-{info["BED_START"]}-{info["BED_END"]}',
+    'pos0_end': lambda rec, info: f'{rec[0]}-{int(rec[1])}-{info["END"]}',      # straglr and TREAT write the 0-based catalog start as POS
+    'pos1_end': lambda rec, info: f'{rec[0]}-{int(rec[1]) - 1}-{info["END"]}',  # inquiSTR, vamos: 1-based POS, END as in the catalog
+}
+
+
 def _key(tool: str, rec, info: Dict[str, str]) -> str:
     """Catalog locus ID (chrom-start0-end) of a record."""
-    chrom, pos, id_ = rec[0], int(rec[1]), rec[2]
-    if tool in ('strdust', 'longtr') and id_.count('-') == 2:
-        return '-'.join(id_.split('-')[:3])
-    if tool in ('mahimahi', 'abacus'):
-        return info['LOCUSID'] if tool == 'abacus' else info['REPID']      # the catalog's own locus ID (abacus: the LocusId of its JSON catalog = our ID)
-    if tool == 'medaka':
-        return '_'.join(id_.split('_')[:3]).replace('_', '-')
-    if tool == 'atarva':
-        return f'{chrom}-{info["START"]}-{info["END"]}'
-    if tool == 'strkit':
-        return f'{chrom}-{info["BED_START"]}-{info["BED_END"]}'
-    if tool in ('straglr', 'treat'):
-        return f'{chrom}-{pos}-{info["END"]}'       # straglr and TREAT write the 0-based catalog start as POS
-    return f'{chrom}-{pos - 1}-{info["END"]}'       # inquistr, vamos: 1-based POS, END as in the catalog
+    rule = registry.tools().get(tool, {}).get('locus_key', 'pos1_end')
+    return KEY_RULES[rule](rec, info) or KEY_RULES['pos1_end'](rec, info)
 
 
 def _from_alleles(rec, gt, cat_len, alt_is_full=False) -> List[Optional[int]]:

@@ -1,0 +1,36 @@
+{
+  "_doc": {
+    "what": "The one place that lists the tools. Python (evaluate/registry.py) and Nextflow (TrCommands.registry) read it; tests/test_registry.py checks that every entry has what it needs. Per-tool CODE stays in main.nf (process), lib/TrCommands.groovy (command line, output name) and, for a new VCF layout, evaluate/calls.py (reader). To add a tool: one entry here + those pieces + a catalog file + a line in conf/versions_current.config + its image (containers/<tool>/ and the 'only' input of the containers workflow).",
+    "label": "name on the dashboard; no label = not exported to the report",
+    "output": "dashboard column kind: sequence | length-only",
+    "coi": "developed by the maintainer of this benchmark (shown as a disclosure)",
+    "legacy": "shown behind the legacy checkbox",
+    "pipeline": "has a process in main.nf (false: evaluated from a VCF produced elsewhere)",
+    "vcf": "<results>/<tool>/<version>/<this> as written by main.nf (evaluate.py); null = evaluated with --vcf only",
+    "inner": "when the output is a directory: the VCF inside it",
+    "sequences": "the VCF carries allele sequences (sequence-level metrics)",
+    "alias_of": "the tool whose settings this one shares (calls.py reads both the same way)",
+    "locus_key": "how a record is matched to a catalog locus (evaluate/calls.py KEY_RULES): id_prefix3 | locusid | repid | medaka_id | atarva_info | strkit_info | pos0_end | pos1_end",
+    "catalog": "suffix of the tool's catalog: catalogs/<catalog>.<suffix>",
+    "ref_cache": "the task needs ./ref_cache (a CRAM without an embedded reference path)",
+    "timing": "has a chr20 catalog and a task in timing.nf",
+    "panel": "pathogenic_summary.py: seq (sequences) | len (length only) | null (not summarised); panel_glob = file pattern in the results folder; panel_stage = folder when each sample has its own output folder",
+    "release": "where releases live (release_check.py): github owner/repo, optional bioconda package"
+  },
+  "tools": {
+    "abacus": {"label": "abacus", "output": "sequence", "coi": false, "legacy": false, "pipeline": true, "vcf": null, "sequences": true, "locus_key": "locusid", "catalog": "abacus.json", "ref_cache": true, "timing": true, "panel": "len", "release": {"github": "MOMA-AUH/abacus", "bioconda": "abacus-str"}, "on_dashboard": false},
+    "atarva": {"label": "ATaRVa", "output": "sequence", "coi": false, "legacy": false, "pipeline": true, "vcf": "{sample}.atarva.vcf", "sequences": true, "locus_key": "atarva_info", "catalog": "atarva.bed.gz", "ref_cache": true, "timing": true, "panel": "seq", "release": {"github": "sowpatilab/ATaRVa"}},
+    "inquistr": {"label": "inquiSTR", "output": "length-only", "coi": true, "legacy": false, "pipeline": true, "vcf": "{sample}.inquistr.vcf", "sequences": false, "locus_key": "pos1_end", "catalog": "strdust.bed", "ref_cache": false, "timing": true, "panel": null, "release": {"github": "wdecoster/inquiSTR"}},
+    "inquistr_unphased": {"label": "inquiSTR (unphased)", "output": "length-only", "coi": true, "legacy": false, "pipeline": true, "vcf": "{sample}.inquistr.vcf", "sequences": false, "alias_of": "inquistr", "locus_key": "pos1_end", "catalog": "strdust.bed", "ref_cache": false, "timing": true, "panel": "len", "release": null, "on_dashboard": false},
+    "longtr": {"label": "LongTR", "output": "sequence", "coi": false, "legacy": false, "pipeline": true, "vcf": "{sample}.longTR.vcf.gz", "sequences": true, "locus_key": "id_prefix3", "catalog": "longtr.bed", "ref_cache": false, "timing": true, "panel": "seq", "panel_glob": "*.vcf.gz", "release": {"github": "gymrek-lab/LongTR"}},
+    "mahimahi": {"label": "mahi-mahi", "output": "length-only", "coi": false, "legacy": false, "pipeline": true, "vcf": "{sample}.mahimahi/{sample}.vcf", "inner": "{sample}.vcf", "sequences": false, "locus_key": "repid", "catalog": "mahimahi.bed", "ref_cache": true, "timing": true, "panel": "len", "release": {"github": "nanoporetech/mahi-mahi"}},
+    "medaka": {"label": "medaka tandem", "output": "sequence", "coi": false, "legacy": false, "pipeline": true, "vcf": "{sample}.medaka.vcf/medaka_to_ref.TR.vcf", "inner": "medaka_to_ref.TR.vcf", "sequences": true, "locus_key": "medaka_id", "catalog": "medaka.bed", "ref_cache": true, "timing": true, "panel": "seq", "release": {"github": "nanoporetech/medaka", "bioconda": "medaka"}},
+    "straglr": {"label": "Straglr", "output": "length-only", "coi": false, "legacy": true, "pipeline": true, "vcf": "{sample}.vcf", "sequences": false, "locus_key": "pos0_end", "catalog": "strglr.bed", "ref_cache": false, "timing": true, "panel": null, "release": {"github": "bcgsc/straglr", "bioconda": "straglr"}},
+    "strdust": {"label": "STRdust", "output": "sequence", "coi": true, "legacy": false, "pipeline": true, "vcf": "{sample}.strdust.sorted.vcf", "sequences": true, "locus_key": "id_prefix3", "catalog": "strdust.bed", "ref_cache": false, "timing": true, "panel": "seq", "panel_glob": "*.strdust.sorted.vcf", "release": {"github": "wdecoster/STRdust", "bioconda": "strdust"}},
+    "strkit": {"label": "STRkit", "output": "sequence", "coi": false, "legacy": false, "pipeline": true, "vcf": "{sample}.strkit.vcf", "sequences": true, "locus_key": "strkit_info", "catalog": "strkit.bed", "ref_cache": false, "timing": true, "panel": "seq", "release": {"github": "davidlougheed/strkit"}},
+    "tandemtwister": {"output": "sequence", "pipeline": false, "sequences": true, "locus_key": "pos1_end", "ref_cache": false, "timing": false, "panel": null, "release": null},
+    "treat": {"label": "TREAT", "output": "sequence", "coi": false, "legacy": false, "pipeline": true, "vcf": "{sample}.treat/sample.vcf.gz", "sequences": true, "locus_key": "pos0_end", "catalog": "treat.bed", "ref_cache": false, "timing": true, "panel": "seq", "panel_glob": "*.treat/sample.vcf.gz", "panel_stage": "folder", "release": {"github": "holstegelab/TREAT"}},
+    "vamos": {"label": "vamos", "output": "sequence", "coi": false, "legacy": false, "pipeline": true, "vcf": "{sample}.vamos.fixed.vcf", "sequences": true, "locus_key": "pos1_end", "catalog": "vamos.bed", "ref_cache": true, "timing": true, "panel": "seq", "panel_glob": "*.vamos.fixed.vcf", "release": {"github": "ChaissonLab/vamos", "bioconda": "vamos"}},
+    "vamos_old": {"output": "sequence", "pipeline": true, "sequences": true, "alias_of": "vamos", "locus_key": "pos1_end", "catalog": "vamos.bed", "ref_cache": true, "timing": false, "panel": "seq", "panel_glob": "*.vamos.fixed.vcf", "release": null}
+  }
+}

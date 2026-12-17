@@ -17,19 +17,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import calls as C
+import registry
 import metrics as M
 
 # <results>/<tool>/<version>/<this> as written by main.nf (see TrCommands.output)
-OUTPUTS = {
-    'atarva': '{sample}.atarva.vcf', 'inquistr': '{sample}.inquistr.vcf', 'inquistr_unphased': '{sample}.inquistr.vcf',
-    'longtr': '{sample}.longTR.vcf.gz', 'mahimahi': '{sample}.mahimahi/{sample}.vcf',
-    'medaka': '{sample}.medaka.vcf/medaka_to_ref.TR.vcf', 'straglr': '{sample}.vcf', 'strdust': '{sample}.strdust.sorted.vcf',
-    'strkit': '{sample}.strkit.vcf', 'treat': '{sample}.treat/sample.vcf.gz', 'vamos': '{sample}.vamos.fixed.vcf',
-}
+OUTPUTS = {t: e['vcf'] for t, e in registry.tools().items() if e.get('vcf')}
 
 
 # when the output of a process is a directory (medaka, mahi-mahi), the VCF inside it
-INNER = {'medaka': 'medaka_to_ref.TR.vcf', 'mahimahi': '{sample}.vcf'}
+INNER = {t: e['inner'] for t, e in registry.tools().items() if e.get('inner')}
 
 
 def resolve(tool, path, sample):

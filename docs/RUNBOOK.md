@@ -81,3 +81,13 @@ we learn about settings, not a step of the routine. Tools that are our maintaine
 - **After a stop:** fix the cause (in the fork, then `scripts/sync_server.sh`; never while a run is active), then `auto_followup.py --tool T --restart` (moves the run-local code copy and unfinished steps aside). A `blocked` tool is retried by the next run on its own.
 - **Laptop:** `tr_status_pull.py` (planning repo, `laptop_automation/`) reads both status sources daily, notifies and makes one Todoist task per tool-version that needs a person. Timing and determinism (section 5), report review and deploy stay manual.
 - The driver's code is the checkout on the server: after every change to `scripts/auto_followup.py`, `main.nf` or `conf/` sync it, otherwise the cron job runs old code.
+
+## 10. Adding a tool
+The tool list lives in one place, `tools.json` (fields: see its `_doc` key); Python and Nextflow derive their lists from it, and `evaluate/tests/test_registry.py` names what is still missing. What a new tool still needs:
+1. **Release source and license.** Read the license (a repository without one: ask, as for TREAT, holstegelab/TREAT#16, before publishing an image). Fill `release` in `tools.json`, so the weekly check watches it.
+2. **Catalog.** `scripts/make_catalogs_from_bed.py` writes `catalogs/<catalog>.<suffix>` for the benchmark catalog and the pathogenic ones (add the format there if it is new).
+3. **Code, three places:** the process and its call in `main.nf`; `output()` and `script()` in `lib/TrCommands.groovy`; a reader branch in `evaluate/calls.py` when the VCF layout is new (a new `locus_key` rule goes into `KEY_RULES`).
+4. **Registry entry** in `tools.json`, the line in `conf/versions_current.config`, and for an own image `containers/<tool>/` + a job with the `inputs.only == '<tool>'` condition in `containers.yml`. Publish with `gh workflow run containers.yml -f only=<tool>` (a plain push rebuilds every image).
+5. `python3 evaluate/tests/test_registry.py` and `python3 evaluate/tests/test_evaluate.py` pass.
+6. **Pre-flight:** `scripts/check_new_tool.py --tool T --runtime docker|apptainer` (the image has `ps`, `bash`, ...), then a chr20 `timing.nf --reps 2 --tools T`, then `check_new_tool.py --tool T --calls-dir <timing>/calls` (the records match the catalog and the replicates agree).
+7. Then the usual steps of sections 2-5 (HG002, panel, GIAB, gates, timing, determinism, report review, deploy).

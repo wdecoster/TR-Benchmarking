@@ -24,9 +24,11 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SEQ_TOOLS = ['atarva', 'longtr', 'medaka', 'strdust', 'strkit', 'treat', 'vamos', 'vamos_old']
-LEN_TOOLS = ['inquistr_unphased', 'mahimahi', 'abacus']
-PATTERN = {'vamos': '*.vamos.fixed.vcf', 'vamos_old': '*.vamos.fixed.vcf', 'strdust': '*.strdust.sorted.vcf', 'longtr': '*.vcf.gz', 'treat': '*.treat/sample.vcf.gz'}   # treat: one folder per sample, staged below as <sample>.treat.vcf.gz
+sys.path.insert(0, os.path.join(HERE, '..', 'evaluate'))
+import registry
+SEQ_TOOLS = registry.names(panel='seq')      # tools.json: panel
+LEN_TOOLS = registry.names(panel='len')
+PATTERN = {t: e['panel_glob'] for t, e in registry.tools().items() if e.get('panel_glob')}      # default '*.vcf'
 
 
 def versions_from_config(path):
@@ -78,7 +80,7 @@ def main():
                 stage = os.path.join(work, mode, tool)
                 os.makedirs(stage, exist_ok=True)
                 for f in files:
-                    name = os.path.basename(os.path.dirname(f)) + '.vcf.gz' if tool == 'treat' else os.path.basename(f)
+                    name = os.path.basename(os.path.dirname(f)) + '.vcf.gz' if registry.tools()[tool].get('panel_stage') == 'folder' else os.path.basename(f)     # folder: one output folder per sample (TREAT)
                     link = os.path.join(stage, name)
                     if not os.path.lexists(link):
                         os.symlink(os.path.abspath(f), link)

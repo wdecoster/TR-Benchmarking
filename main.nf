@@ -42,8 +42,9 @@ if (!params.list || !params.ref || !params.outdir) die("--list, --ref and --outd
 if (!(params.mode in ['default', 'sensitive'])) die("--mode must be 'default' or 'sensitive'")
 if (!params.version_set) die("choose a version profile: -profile ...,paper or ...,current")
 
+TrCommands.init(projectDir)
 def selected = params.tools.tokenize(',')*.trim()
-def known = ['abacus', 'atarva', 'inquistr', 'inquistr_unphased', 'longtr', 'mahimahi', 'medaka', 'straglr', 'strdust', 'strkit', 'treat', 'vamos', 'vamos_old']
+def known = TrCommands.pipelineTools()     // tools.json: pipeline
 selected.each { if (!(it in known)) die("unknown tool '${it}' (known: ${known.join(',')})") }
 selected.each { if (!params.tool_versions.containsKey(it)) die("tool '${it}' has no entry in version set '${params.version_set}'") }
 
@@ -82,7 +83,7 @@ workflow {
 
     // Tools that do not pass the FASTA to htslib as the CRAM reference (vamos takes no FASTA; ATaRVa 0.7) find the
     // reference through REF_PATH: an MD5-keyed cache of the same FASTA (the input CRAMs carry no UR tags).
-    refcache = (selected.any { it in TrCommands.NEEDS_REF_CACHE }) ? ref_cache(ref, fai) : null
+    refcache = (selected.any { it in TrCommands.needsRefCache() }) ? ref_cache(ref, fai) : null
 
     if (params.mosdepth) mosdepth(samples, ref, fai)
     if ('abacus' in selected)    abacus(samples, ref, fai, file(cat('abacus.json')), refcache)

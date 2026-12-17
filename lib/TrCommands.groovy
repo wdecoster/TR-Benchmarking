@@ -11,15 +11,30 @@
  * Commands of ATaRVa, mahi-mahi and vamos read the CRAM through an htslib reference cache in ./ref_cache (REF_PATH) and fail
  * when htslib still could not decode CRAM slices: vamos exits 0 with an empty VCF in that case.
  */
+import groovy.json.JsonSlurper
+
 class TrCommands {
+    // the tool registry (tools.json at the repository root); main.nf and timing.nf call TrCommands.init(projectDir) first
+    static Map REGISTRY = null
+    static void init(def projectDir) {
+        REGISTRY = (new JsonSlurper().parse(new File("${projectDir}/tools.json")) as Map).tools as Map
+    }
+    static Map entry(String tool) {
+        if (REGISTRY == null) throw new IllegalStateException('TrCommands.init(projectDir) was not called')
+        def e = REGISTRY[tool]
+        if (e == null) throw new IllegalArgumentException("unknown tool ${tool}")
+        return e as Map
+    }
+    static List<String> pipelineTools() { entry('longtr'); REGISTRY.findAll { k, v -> v.pipeline }.keySet() as List<String> }
+    static List<String> timingTools()   { entry('longtr'); REGISTRY.findAll { k, v -> v.timing }.keySet() as List<String> }
+    // which tools need ./ref_cache staged in the task directory
+    static List<String> needsRefCache() { entry('longtr'); REGISTRY.findAll { k, v -> v.ref_cache }.keySet() as List<String> }
+
 
     static final String REF_ENV = 'export REF_PATH="$PWD/ref_cache/%2s/%2s/%s"; export REF_CACHE="$REF_PATH"'
     // the tool's stderr goes to tool.err first, then to the task log, so the check does not race the log writer
     static final String TOOL_ERR = '2> tool.err || { cat tool.err >&2; exit 1; }'
     static final String DECODE_CHECK = 'cat tool.err >&2; if grep -q "Failure to decode slice\\|Unable to fetch reference" tool.err; then echo "CRAM decoding failed (reference not found)" >&2; exit 1; fi'
-
-    // which tools need ./ref_cache staged in the task directory
-    static final List<String> NEEDS_REF_CACHE = ['abacus', 'atarva', 'mahimahi', 'medaka', 'vamos', 'vamos_old']
 
     // main output file (or directory) per tool, relative to the task directory
     static String output(String tool, String sample, boolean sensitive) {
@@ -41,24 +56,11 @@ class TrCommands {
         throw new IllegalArgumentException("unknown tool ${tool}")
     }
 
-    // catalog file suffix per tool (catalogs/<catalog>.<suffix>)
+    // catalog file suffix per tool (catalogs/<catalog>.<suffix>), from tools.json
     static String catalogSuffix(String tool) {
-        switch (tool) {
-            case 'abacus':  return 'abacus.json'
-            case 'atarva':  return 'atarva.bed.gz'
-            case 'inquistr':
-            case 'inquistr_unphased': return 'strdust.bed'    // same BED layout (0-based start, motif, ID) as STRdust
-            case 'longtr':  return 'longtr.bed'
-            case 'mahimahi': return 'mahimahi.bed'
-            case 'medaka':  return 'medaka.bed'
-            case 'straglr': return 'strglr.bed'
-            case 'strdust': return 'strdust.bed'
-            case 'strkit':  return 'strkit.bed'
-            case 'treat':   return 'treat.bed'      // chrom, start, end, ID
-            case 'vamos':
-            case 'vamos_old': return 'vamos.bed'
-        }
-        throw new IllegalArgumentException("unknown tool ${tool}")
+        def c = entry(tool).catalog
+        if (!c) throw new IllegalArgumentException("tool ${tool} has no catalog in tools.json")
+        return c as String
     }
 
     static String script(String tool, Map v, Map a) {

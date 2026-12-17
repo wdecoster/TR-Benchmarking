@@ -19,20 +19,11 @@ import re
 import sys
 import urllib.request
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'evaluate'))
+import registry
+
 # tool key in versions_current.config -> where its releases live; bioconda: package name if the tool has one
-SOURCES = {
-    'atarva':   dict(github='sowpatilab/ATaRVa'),
-    'inquistr': dict(github='wdecoster/inquiSTR'),
-    'longtr':   dict(github='gymrek-lab/LongTR'),
-    'mahimahi': dict(github='nanoporetech/mahi-mahi'),
-    'medaka':   dict(github='nanoporetech/medaka', bioconda='medaka'),
-    'straglr':  dict(github='bcgsc/straglr', bioconda='straglr'),
-    'strdust':  dict(github='wdecoster/STRdust', bioconda='strdust'),
-    'strkit':   dict(github='davidlougheed/strkit'),
-    'treat':    dict(github='holstegelab/TREAT'),
-    'vamos':    dict(github='ChaissonLab/vamos', bioconda='vamos'),
-    'abacus':   dict(github='MOMA-AUH/abacus', bioconda='abacus-str'),
-}
+SOURCES = registry.sources()     # tools.json: release
 # tools in the config that are not (or not yet) on the dashboard, with the reason, and tools not in the config that are watched
 NOT_ON_DASHBOARD = {'abacus': 'waiting for 3.1.0 (decision 2026-12-08)', 'straglr': 'legacy, not rerun (too slow)'}
 WATCH = {}
