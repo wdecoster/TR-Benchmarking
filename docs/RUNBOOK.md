@@ -55,11 +55,13 @@ sessions are comparable. A version without timing, or without a determinism resu
 moment (load from other users) invalidates the session: check `uptime` and the load log first.
 
 ## 6. Report
+Collect the aggregate inputs of the report in one folder (planning repo: `report_inputs/<report-id>/`: `eval/`, `giab/`, `timing/`, `determinism.json`, `pathogenic.json`) with a `manifest.json` that names them (format: the docstring of `scripts/build_report.py`), then:
 ```
-python scripts/export_report.py --report-id <date> --commit <fork commit> --eval default=<default eval json> sensitive=<sensitive eval json> \
-    --timing <timing files> --determinism <file> --pathogenic <results>/pathogenic_summary.json --out <report>.json
+python3 scripts/build_report.py report_inputs/<report-id>/manifest.json <report>.json
 ```
-Before it goes anywhere: (a) every tool in `versions_current.config` has an HG002 row in both modes, a timing, a determinism result and a pathogenic row; (b) no accuracy or call rate dropped by more than
+The builder runs `export_report.py --check-complete` and refuses to write the report when a tool version lacks a data point: HG002 metrics, a timing, a determinism result and a default-mode panel row for every
+version, and GIAB rows for the newest version of every non-legacy tool. A gap that is accepted on purpose is listed in the manifest's `exceptions` with a reason. Push the fork first (the page links to the commit that is shown).
+Before it goes anywhere: (a) the check passes; (b) no accuracy or call rate dropped by more than
 2 points compared with the previous version of the same tool without an explanation in the changelog or a bug found (look first for a bug of ours: an empty output, a catalog mismatch); (c) numbers in
 the text of the posts and the methods page still match. Then give the report to a person to publish.
 
@@ -76,8 +78,9 @@ we learn about settings, not a step of the routine. Tools that are our maintaine
 ## 9. Automated follow-up (stage 1 and 2)
 - **Stage 1** (public, GitHub Actions in the fork, Saturdays 02:17 UTC): `scripts/release_check.py` writes `status/release_check.json` (one file, committed only when it changed). Rule: rerun when the major or minor version changed.
 - **Stage 2** (analysis server, plain script, no agent): `scripts/auto_followup.py`, run weekly from cron through `scripts/auto_followup_cron.sh` (suggested: Saturday 05:20). For every tool marked `rerun` it resolves the container,
-  runs smoke test, HG002 (+ `evaluate.nf`), the panel in both modes, the panel summary and the gates of section 6 against the latest published report, and writes `<results>/auto/<tool>-<version>/status.json`
+  runs smoke test, HG002 (+ `evaluate.nf`), the panel in both modes, the GIAB Tier 1 set (+ its evaluation with `evaluate.py`, on the server), the panel summary and the gates of section 6 against the latest published report, and writes `<results>/auto/<tool>-<version>/status.json`
   (`running | blocked | failed | gate_flagged | passed_needs_timing`). It stops at the first problem, deletes nothing, pushes nothing. Limits: 16 cores, nice 10, one run at a time, skipped when the load is above 40 or a Nextflow run of ours is active.
+- **New tool:** `auto_followup.py --new-tool T` runs the same chain for a tool that was never benchmarked (its line is already in `conf/versions_current.config`, its entry in `tools.json`): no baseline, so the gates are a sanity check only (at least half of the loci called in both datasets and in the panel); then it waits for a person like any rerun. Missing GIAB catalogs of the tool are made from the STRdust-format BED.
 - **After a stop:** fix the cause (in the fork, then `scripts/sync_server.sh`; never while a run is active), then `auto_followup.py --tool T --restart` (moves the run-local code copy and unfinished steps aside). A `blocked` tool is retried by the next run on its own.
 - **Laptop:** `tr_status_pull.py` (planning repo, `laptop_automation/`) reads both status sources daily, notifies and makes one Todoist task per tool-version that needs a person. Timing and determinism (section 5), report review and deploy stay manual.
 - The driver's code is the checkout on the server: after every change to `scripts/auto_followup.py`, `main.nf` or `conf/` sync it, otherwise the cron job runs old code.
@@ -90,4 +93,5 @@ The tool list lives in one place, `tools.json` (fields: see its `_doc` key); Pyt
 4. **Registry entry** in `tools.json`, the line in `conf/versions_current.config`, and for an own image `containers/<tool>/` + a job with the `inputs.only == '<tool>'` condition in `containers.yml`. Publish with `gh workflow run containers.yml -f only=<tool>` (a plain push rebuilds every image).
 5. `python3 evaluate/tests/test_registry.py` and `python3 evaluate/tests/test_evaluate.py` pass.
 6. **Pre-flight:** `scripts/check_new_tool.py --tool T --runtime docker|apptainer` (the image has `ps`, `bash`, ...), then a chr20 `timing.nf --reps 2 --tools T`, then `check_new_tool.py --tool T --calls-dir <timing>/calls` (the records match the catalog and the replicates agree).
-7. Then the usual steps of sections 2-5 (HG002, panel, GIAB, gates, timing, determinism, report review, deploy).
+7. **First run on the server:** sync the fork, then `auto_followup.py --new-tool T` (smoke, HG002, panel, GIAB, evaluations and a sanity gate; nothing to do by hand between the steps).
+8. Laptop timing and determinism (section 5), then `scripts/build_report.py` (section 6), review and deploy.

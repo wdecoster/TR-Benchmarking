@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plain automation of the release follow-up on the analysis server (stage 2; no agent, no decisions beyond fixed rules). Run it from cron.
 
-  auto_followup.py [--dry-run] [--tool TOOL] [--release-check FILE]
+  auto_followup.py [--dry-run] [--tool TOOL] [--new-tool TOOL] [--release-check FILE]
 
 What it does, one tool at a time, only for tools that status/release_check.json (stage 1, public) marks `action: rerun` and that have no
 auto/<tool>-<version>/ folder yet:
@@ -11,8 +11,12 @@ auto/<tool>-<version>/ folder yet:
   smoke     chr20 subset of HG002, 1 sample: the tool must write a VCF with records
   hg002     full HG002 run, default mode, then evaluate/evaluate.nf against the T2T truth
   panel     pathogenic panel, default and sensitive mode, then scripts/pathogenic_summary.py
+  giab      the same HG002 CRAM on the GIAB Tier 1 loci (second dataset; the tool's catalog is made from the STRdust-format BED when the set has none),
+            then evaluate.py against its truth with the reference (homopolymer analyses): giab/ev.json
   gates     (a) every data point present, (b) no drop of more than 2 points in call rate / exact length / allele exact length (any analysis, any
-            length class) or in the panel's within-10% share against the published report. Improvements are not gated.
+            length class, both datasets) or in the panel's within-10% share against the published report. Improvements are not gated.
+            A NEW tool (--new-tool T: its line is already in conf/versions_current.config, nothing was published before) has no baseline: it is
+            gated on sanity only (it calls at least half of the loci in every dataset and the panel) and then waits for a person like any other.
 A tool that FAILED is retried by every following run (from its failed step; done steps are kept) up to MAX_ATTEMPTS, because the cause is often fixed upstream
 (a rebuilt container, a new release) and a failure stops at its first failing step; gate_flagged and passed_needs_timing are left to a person.
 It stops at the first problem and writes auto/<tool>-<version>/status.json (aggregates and short safe messages only: no paths, no sample IDs):
@@ -35,6 +39,9 @@ import sys
 import urllib.request
 from datetime import datetime, timezone
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'evaluate'))
+import registry
+
 HOME = os.path.expanduser('~')
 D = os.environ.get('TRB_RESULTS', f'{HOME}/results/tr-benchmark')
 FORK = os.environ.get('TRB_FORK', f'{HOME}/repositories/TR-Benchmarking')
@@ -50,6 +57,10 @@ PANEL_LIST = f'{D}/inputs/pathogenic_subset.samples.list'
 SMOKE_CRAM = f'{D}/results_stageB/timing_input/HG002.30x.PAW70337.realigned.rephased.chr20.cram'
 TRUTH, TRUTH_SEQ = f'{D}/inputs/truth/HG002.truth.tsv', f'{D}/inputs/truth/HG002.truth.seq.tsv'
 HG002_SAMPLE = 'HG002.30x.PAW70337.realigned.rephased'
+GIAB_IN = f'{D}/inputs/giab_tier1_50k'                  # second dataset (GIAB Tier 1, 49,823 loci): per-tool catalogs, truth.tsv, truth.seq.tsv
+GIAB_CATALOG = 'giab-tier1-50k'
+REF = f'{HOME}/GRCh38_recommended/GRCh38.fa'            # for the homopolymer analyses of evaluate.py
+SANITY_CALL_RATE = 0.5                                  # a NEW tool (no previous version to gate against) must call at least this share of the loci
 GATE_METRICS = ['call_rate', 'exact_of_truth_loci', 'allele_exact']
 
 
@@ -137,6 +148,8 @@ def make_overlay(workdir, tool, old_version, new_version, new_container):
     dst = f'{workdir}/fork'
     if not os.path.isdir(dst):
         shutil.copytree(FORK, dst, ignore=shutil.ignore_patterns('.git', 'status', '__pycache__', '.nextflow*', 'work'))
+    if old_version is None:         # a new tool: its line is already in the version set, nothing to change
+        return dst
     p = f'{dst}/conf/versions_current.config'
     lines = open(p).read().split('\n')
     hit = [i for i, l in enumerate(lines) if re.match(rf'^\s*{tool}\s*:\s*\[version:\s*\'{re.escape(old_version)}\'', l)]
@@ -205,9 +218,58 @@ def check_smoke(outdir, tool, version):
     return n
 
 
+# ---------------------------------------------------------------- GIAB (second dataset)
+def giab_catalog_dir(workdir, fork, tool, dry):
+    """The folder of the GIAB catalogs to pass to main.nf as --catalog_dir. The shared input folder when it already holds the tool's catalog;
+    otherwise a run-local folder with links to the shared files plus the tool's catalogs made from the STRdust-format BED (written to a separate
+    folder first, and only names that do not exist in the shared folder are linked: nothing is ever written through a link into the shared folder)."""
+    suffix = registry.tools()[tool].get('catalog')
+    if not suffix:
+        raise Stop('failed', 'giab', f'{tool} has no catalog suffix in tools.json')
+    if os.path.exists(f'{GIAB_IN}/{GIAB_CATALOG}.{suffix}'):
+        return GIAB_IN
+    gdir, gen = f'{workdir}/giab/catalogs', f'{workdir}/giab/generated'
+    if dry:
+        print(f'  [dry-run] giab: no {GIAB_CATALOG}.{suffix} in the shared folder: would make it from the STRdust BED into {gdir}')
+        return gdir
+    os.makedirs(gen, exist_ok=True)
+    os.makedirs(gdir, exist_ok=True)
+    r = subprocess.run([sys.executable, f'{fork}/scripts/make_catalogs_from_bed.py', f'{GIAB_IN}/{GIAB_CATALOG}.strdust.bed', f'{gen}/{GIAB_CATALOG}'], capture_output=True, text=True)
+    if r.returncode:
+        raise Stop('failed', 'giab', 'making the GIAB catalogs failed', (r.stdout + r.stderr)[-1500:])
+    for src in (GIAB_IN, gen):
+        for f in sorted(os.listdir(src)):
+            link = f'{gdir}/{f}'
+            if not os.path.lexists(link):
+                os.symlink(os.path.join(src, f), link)
+    if not os.path.exists(f'{gdir}/{GIAB_CATALOG}.{suffix}'):
+        raise Stop('blocked', 'giab', f'no GIAB catalog for {tool} ({GIAB_CATALOG}.{suffix}): make_catalogs_from_bed.py does not write this format; make it and put it into the GIAB inputs')
+    return gdir
+
+
+def giab_evaluate(workdir, fork, tool, version, out, dry):
+    """evaluate.py of the GIAB output against the GIAB truth, with the reference (homopolymer analyses) -> giab/ev.json (all analyses, all classes)."""
+    ev = f'{workdir}/giab/ev.json'
+    pattern = registry.tools()[tool].get('vcf')
+    if not pattern:
+        raise Stop('failed', 'giab_eval', f'{tool} has no vcf pattern in tools.json')
+    vcf = f'{out}/default/{tool}/{version}/' + pattern.format(sample=HG002_SAMPLE)
+    cmd = ['nice', '-n', '10', sys.executable, f'{fork}/evaluate/evaluate.py', '--catalog', f'{GIAB_IN}/{GIAB_CATALOG}.strdust.bed', '--vcf', vcf, '--tool', tool,
+           '--version', version, '--sample', HG002_SAMPLE, '--karyotype', 'XY', '--truth', f'{GIAB_IN}/truth.tsv', '--truth-seq', f'{GIAB_IN}/truth.seq.tsv', '--ref', REF, '--json', ev]
+    if dry:
+        print('  [dry-run] giab_eval:', ' '.join(cmd))
+        return
+    if os.path.exists(ev):
+        return
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode or not os.path.exists(ev):
+        raise Stop('failed', 'giab_eval', 'GIAB evaluation failed', (r.stdout + r.stderr)[-1500:])
+
+
 # ---------------------------------------------------------------- gates
-def metric_rows(report, key):
-    return {(m['analysis'], m['class'], m['metric']): m['value'] for m in report['metrics'] if m['tool'] == key and m['mode'] == 'default' and m['value'] is not None and m.get('dataset', 'main') == 'main'}     # main dataset only: since 2026-12-11 the report also holds GIAB rows, which overwrote the HG002 baseline
+def metric_rows(report, key, dataset='main'):
+    # one dataset at a time: since 2026-12-11 the report also holds GIAB rows, which overwrote the HG002 baseline when rows were not told apart
+    return {(m['analysis'], m['class'], m['metric']): m['value'] for m in report['metrics'] if m['tool'] == key and m['mode'] == 'default' and m['value'] is not None and m.get('dataset', 'main') == dataset}     # main dataset only: since 2026-12-11 the report also holds GIAB rows, which overwrote the HG002 baseline
 
 
 def latest_published():
@@ -215,38 +277,57 @@ def latest_published():
     return jget(f'https://raw.githubusercontent.com/wdecoster/gigabaseorgigabyte/main/data/trbench/reports/{names[-1]}'), names[-1]
 
 
-def gates(workdir, tool, old_version, version):
+def gates(workdir, tool, old_version, version, new_tool=False):
     ev = glob.glob(f'{workdir}/hg002/evaluation/evaluation.default.*.json')
     if len(ev) != 1:
         raise Stop('failed', 'gates', f'expected one HG002 evaluation file, found {len(ev)}')
     if f'{tool} {version}' not in json.load(open(ev[0])):
         raise Stop('failed', 'gates', 'the HG002 evaluation has no entry for the new version')
+    giab_ev = f'{workdir}/giab/ev.json'
+    if not os.path.exists(giab_ev):
+        raise Stop('failed', 'gates', 'the GIAB evaluation is missing')
     panel = f'{workdir}/panel/pathogenic_summary.json'
     if not os.path.exists(panel):
         raise Stop('failed', 'gates', 'panel summary missing')
     mini = f'{workdir}/report_mini.json'
     r = subprocess.run([sys.executable, f'{workdir}/fork/scripts/export_report.py', '--report-id', 'auto', '--commit', 'auto', '--eval', f'default={ev[0]}',
-                        '--pathogenic', panel, '--out', mini], capture_output=True, text=True)
+                        '--giab-eval', giab_ev, '--pathogenic', panel, '--out', mini], capture_output=True, text=True)
     if r.returncode:
         raise Stop('failed', 'gates', 'report export failed', r.stderr[-1500:])
     new = json.load(open(mini))
-    old, old_name = latest_published()
-    nrows, orows = metric_rows(new, f'{tool}@{version}'), metric_rows(old, f'{tool}@{old_version}')
+    nrows, ngiab = metric_rows(new, f'{tool}@{version}'), metric_rows(new, f'{tool}@{version}', 'giab')
     if not nrows:
         raise Stop('failed', 'gates', 'no HG002 metrics for the new version')
+    if not ngiab:
+        raise Stop('failed', 'gates', 'no GIAB metrics for the new version')
+    prow = [r for r in new['pathogenic']['rows'] if r['tool'] == f'{tool}@{version}' and r['mode'] == 'default']
+    if not prow:
+        raise Stop('failed', 'gates', 'no panel row for the new version')
+    if new_tool:
+        # nothing was published before: sanity only
+        flags = []
+        for label, rows in (('HG002', nrows), ('GIAB', ngiab)):
+            cr = rows.get(('all_loci', 'all', 'call_rate'))
+            if cr is None or cr < SANITY_CALL_RATE:
+                flags.append(f'{label} call rate {cr}: below {SANITY_CALL_RATE}')
+        if prow[0]['n_called'] < SANITY_CALL_RATE * prow[0]['n_loci']:
+            flags.append(f"panel: {prow[0]['n_called']} of {prow[0]['n_loci']} loci called")
+        return flags, dict(baseline_report=None, deltas={}, new_tool=True)
+    old, old_name = latest_published()
+    orows, ogiab = metric_rows(old, f'{tool}@{old_version}'), metric_rows(old, f'{tool}@{old_version}', 'giab')
     if not orows:
         raise Stop('failed', 'gates', 'no published baseline for the previous version')
     flags, deltas = [], {}
-    for k, v in nrows.items():
-        if k[2] in GATE_METRICS and k in orows:
-            d = v - orows[k]
-            deltas['/'.join(k)] = round(d, 4)
-            if d < -GATE:
-                flags.append(f'{k[0]} {k[1]} {k[2]} {d * 100:+.1f} points')
-    prow = [r for r in new['pathogenic']['rows'] if r['tool'] == f'{tool}@{version}' and r['mode'] == 'default']
+    for prefix, nr, orr in (('', nrows, orows), ('giab/', ngiab, ogiab)):      # no GIAB baseline (the previous version was never run on it): not gated
+        for k, v in nr.items():
+            if k[2] in GATE_METRICS and k in orr:
+                d = v - orr[k]
+                deltas[prefix + '/'.join(k)] = round(d, 4)
+                if d < -GATE:
+                    flags.append(f"{'GIAB ' if prefix else ''}{k[0]} {k[1]} {k[2]} {d * 100:+.1f} points")
+    if not ogiab:
+        deltas['giab'] = 'no published baseline'
     orow = [r for r in old['pathogenic']['rows'] if r['tool'] == f'{tool}@{old_version}' and r['mode'] == 'default']
-    if not prow:
-        raise Stop('failed', 'gates', 'no panel row for the new version')
     if orow:
         d = prow[0]['within_10'] / prow[0]['n_alleles'] - orow[0]['within_10'] / orow[0]['n_alleles']
         deltas['panel/within_10'] = round(d, 4)
@@ -258,10 +339,10 @@ def gates(workdir, tool, old_version, version):
 
 
 # ---------------------------------------------------------------- one tool
-def follow_up(row, bench_line, dry, restart=False):
+def follow_up(row, bench_line, dry, restart=False, new_tool=False):
     tool, version, old = row['tool'], row['latest'], row['benchmarked']
     workdir = f'{D}/auto/{tool}-{version}'
-    print(f'{tool}: {old} -> {version}')
+    print(f'{tool}: new tool {version}' if new_tool else f'{tool}: {old} -> {version}')
     prev = json.load(open(f'{workdir}/status.json')) if os.path.exists(f'{workdir}/status.json') else {}
     attempts = prev.get('attempts', 0)
     state = lambda s, step, msg, **kw: write_status(workdir, tool, version, s, step, msg, dry=dry, **dict(kw, extra=dict(kw.get('extra') or {}, attempts=attempts)))
@@ -276,7 +357,7 @@ def follow_up(row, bench_line, dry, restart=False):
                     os.rename(d, f'{d}.old-{ts}')
         old_container = re.search(r"container:\s*'([^']+)'", bench_line).group(1)
         state('running', 'resolve', 'looking for the container')
-        container = resolve_container(old_container, version)
+        container = old_container if new_tool else resolve_container(old_container, version)     # a new tool: the container of its line in the version set
         if not container:
             raise Stop('blocked', 'resolve', f'no container image for {tool} {version} yet: build/publish it (public repository step), then rerun')
         print(f'  container: {container}')
@@ -289,12 +370,14 @@ def follow_up(row, bench_line, dry, restart=False):
         smoke_list = f'{workdir}/smoke.samples.list'
         if not dry:
             open(smoke_list, 'w').write(f'{SMOKE_CRAM}\tXY\n')
+        gdir = giab_catalog_dir(workdir, fork, tool, dry)
         steps = [
             ('smoke', f'{workdir}/smoke/out', ['--tools', tool, '--list', smoke_list]),
             ('hg002', f'{workdir}/hg002', ['--tools', tool, '--list', HG002_LIST]),
             ('panel_default', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-loci', '--list', PANEL_LIST]),
             ('panel_sensitive', f'{workdir}/panel/out', ['--tools', tool, '--haplotagged', 'false', '--catalog', 'pathogenic-loci', '--list', PANEL_LIST,
                                                        '--mode', 'sensitive']),
+            ('giab', f'{workdir}/giab/out', ['--tools', tool, '--list', HG002_LIST, '--catalog_dir', gdir, '--catalog', GIAB_CATALOG]),
         ]
         for name, out, extra in steps:
             state('running', name, f'step {name}')
@@ -302,13 +385,16 @@ def follow_up(row, bench_line, dry, restart=False):
             if name == 'smoke' and not dry:
                 n = check_smoke(out, tool, version)
                 print(f'  smoke ok: {n} records')
+            if name == 'giab':         # evaluated here, on the server: the truth and the reference are already there
+                state('running', 'giab_eval', 'step giab_eval')
+                giab_evaluate(workdir, fork, tool, version, out, dry)
             if name == 'hg002':        # the separate evaluation (RUNBOOK 3)
                 state('running', 'hg002_eval', 'step hg002_eval')
                 nextflow(workdir, 'hg002_eval', [f'{fork}/evaluate/evaluate.nf', '-c', f'{fork}/nextflow.config', '-profile', 'local', '-c', f'{fork}/conf/local/megalon.config',
                                                  '-c', f'{workdir}/cores.config', '--results', out, '--mode', 'default', '--sample', HG002_SAMPLE, '--karyotype', 'XY',
                                                  '--truth', TRUTH, '--truth_seq', TRUTH_SEQ, '--evaldir', f'{out}/evaluation'], dry)
         if dry:
-            print('  [dry-run] then: pathogenic_summary.py, gates against the latest published report')
+            print('  [dry-run] then: pathogenic_summary.py, gates ' + ('(sanity only: a new tool)' if new_tool else 'against the latest published report'))
             return
         state('running', 'panel_summary', 'panel summary')
         r = subprocess.run([sys.executable, f'{fork}/scripts/pathogenic_summary.py', '--results', f'{workdir}/panel/out', '--bed',
@@ -316,11 +402,11 @@ def follow_up(row, bench_line, dry, restart=False):
                             '--tools', tool, '--versions', f'{tool}={version}', '--out', f'{workdir}/panel/pathogenic_summary.json'], capture_output=True, text=True)
         if r.returncode:
             raise Stop('failed', 'panel_summary', 'panel summary failed', (r.stdout + r.stderr)[-1500:])
-        flags, info = gates(workdir, tool, old, version)
+        flags, info = gates(workdir, tool, old, version, new_tool)
         if flags:
-            state('gate_flagged', 'gates', 'drop of more than 2 points: ' + '; '.join(flags), extra=info)
+            state('gate_flagged', 'gates', ('sanity check failed: ' if new_tool else 'drop of more than 2 points: ') + '; '.join(flags), extra=info)
         else:
-            state('passed_needs_timing', 'gates', 'all data points present, no drop of more than 2 points; needs the laptop timing and determinism', extra=info)
+            state('passed_needs_timing', 'gates', ('new tool: all data points present, sanity checks passed (no baseline)' if new_tool else 'all data points present, no drop of more than 2 points') + '; needs the laptop timing and determinism', extra=info)
     except Stop as e:
         print(f'  {e.state} at {e.step}: {e.message}')
         attempts += 1 if e.state == 'failed' else 0
@@ -335,6 +421,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--dry-run', action='store_true', help='resolve containers and print the commands; start and write nothing')
     ap.add_argument('--tool')
+    ap.add_argument('--new-tool', metavar='TOOL', help='run the whole chain for a tool that was never benchmarked: its line (version, container) is already in conf/versions_current.config; gated on sanity only')
     ap.add_argument('--force', action='store_true', help='with --tool: run that tool at its benchmarked version (a test of the chain: the gates then compare the rerun with its own published numbers)')
     ap.add_argument('--restart', action='store_true', help='with --tool: continue a stopped tool after the cause was fixed; the run-local code copy and the step directories whose command changed are moved aside (nothing is deleted)')
     ap.add_argument('--release-check', help='read this file instead of the public release_check.json (tests)')
@@ -352,8 +439,22 @@ def main():
         if load > MAX_LOAD or any(int(p) != os.getpid() for p in busy):
             print(f'skipped: load {load:.0f} (max {MAX_LOAD}) or a Nextflow run of ours is active ({len(busy)} processes)')
             return
-    check = json.load(open(a.release_check)) if a.release_check else jget(CHECK_URL)
     cfg = open(f'{FORK}/conf/versions_current.config').read().split('\n')
+    if a.new_tool:
+        line = [l for l in cfg if re.match(rf"^\s*{a.new_tool}\s*:\s*\[version:", l)]
+        if len(line) != 1 or a.new_tool not in registry.tools():
+            sys.exit(f'{a.new_tool}: needs exactly one line in conf/versions_current.config and an entry in tools.json (is the checkout synced?)')
+        version = re.search(r"version:\s*'([^']+)'", line[0]).group(1)
+        wd = f'{D}/auto/{a.new_tool}-{version}'
+        restart = a.restart
+        if os.path.exists(f'{wd}/status.json') and not a.dry_run:
+            st = json.load(open(f'{wd}/status.json'))
+            if st['state'] not in ('running', 'blocked', 'failed') and not a.restart:
+                sys.exit(f"{a.new_tool} {version}: state {st['state']}: a person decides (use --restart to continue)")
+            restart = True
+        follow_up(dict(tool=a.new_tool, latest=version, benchmarked=None), line[0], a.dry_run, restart, new_tool=True)
+        return
+    check = json.load(open(a.release_check)) if a.release_check else jget(CHECK_URL)
     if a.force:
         if not a.tool:
             sys.exit('--force needs --tool')

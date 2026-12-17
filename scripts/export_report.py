@@ -12,6 +12,7 @@ no per-locus rows, no calls, no server paths.
 --giab-eval FILE ...  the same, for the second dataset (GIAB Tier 1 TR benchmark loci, default mode); its rows carry dataset='giab'
 --timing FILE         timing table of timing.nf for one session (rows: tool, version, rep, wall_s); a tool version is timed in the first --timing session that has it
 --determinism FILE    evaluate/replicate_agreement.py --json output
+--check-complete      refuse to write the report when a tool version lacks a data point (see completeness()); --exceptions FILE (json) lists the accepted gaps with a reason
 """
 import argparse
 import json
@@ -60,6 +61,34 @@ def tool_key(tool, version):
     return f'{tool}@{version}'
 
 
+def completeness(tools, metrics, timing, determinism, pathogenic, exceptions=None):
+    """Data points a tool version lacks: {tool@version: [what, ...]}, minus the accepted gaps.
+
+    Required for every tool version: HG002 metrics (benchmark catalog), a timing, a determinism result and a default-mode panel row.
+    The GIAB rows are required for the newest version of every non-legacy tool; older versions and the paper versions are not re-run on that set
+    (the page says 'not run on this set'). exceptions: {tool@version: {"missing_ok": [what, ...], "reason": "..."}}; a reason is mandatory."""
+    exceptions = exceptions or {}
+    for k, e in exceptions.items():
+        if not e.get('reason') or not e.get('missing_ok'):
+            raise ValueError(f'exception {k}: needs "missing_ok" and a "reason"')
+    have = {'main': {m['tool'] for m in metrics if m['dataset'] == 'main'}, 'giab': {m['tool'] for m in metrics if m['dataset'] == 'giab'}}
+    timed = {r['tool'] for r in (timing or {}).get('runs', [])}
+    det = {r['tool'] for r in determinism or []}
+    panel = {r['tool'] for r in (pathogenic or {}).get('rows', []) if r['mode'] == 'default'}
+    missing = {}
+    for key, t in tools.items():
+        need = [('hg002', have['main']), ('timing', timed), ('determinism', det), ('panel', panel)]
+        if t['latest'] and not t['legacy']:
+            need.append(('giab', have['giab']))
+        gaps = [what for what, got in need if key not in got and what not in exceptions.get(key, {}).get('missing_ok', [])]
+        if gaps:
+            missing[key] = gaps
+    unknown = [k for k in exceptions if k not in tools]
+    if unknown:
+        missing['(exceptions for tool versions that are not in the report)'] = unknown
+    return missing
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--report-id', required=True)
@@ -71,6 +100,8 @@ def main():
     ap.add_argument('--determinism')
     ap.add_argument('--pathogenic', help='summarize_pathogenic.py output (aggregates of the pathogenic panel)')
     ap.add_argument('--notes', nargs='*', default=[])
+    ap.add_argument('--check-complete', action='store_true', help='fail (and write nothing) when a tool version lacks a data point')
+    ap.add_argument('--exceptions', help='json {tool@version: {missing_ok: [...], reason: ...}}: gaps that are accepted on purpose')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
 
@@ -193,6 +224,13 @@ def main():
         tools=sorted(tools.values(), key=lambda t: (t['tool'], t['version'])),
         metric_defs=[dict(id=k, label=v[0], description=v[1], higher_is_better=v[2], **({'unit': 'bp'} if k == 'mean_edit_distance' else {})) for k, v in METRICS.items()],
         datasets=datasets, metrics=metrics, timing=timing, determinism=determinism, pathogenic=pathogenic, notes=a.notes)
+    if a.check_complete:
+        gaps = completeness({t['key']: t for t in tools.values()}, metrics, timing, determinism, pathogenic, json.load(open(a.exceptions)) if a.exceptions else {})
+        if gaps:
+            print('INCOMPLETE: not written. Missing data points (add them, or accept the gap with a reason in the exceptions file):', file=sys.stderr)
+            for k, g in sorted(gaps.items()):
+                print(f'  {k}: {", ".join(g)}', file=sys.stderr)
+            sys.exit(1)
     with open(a.out, 'w') as fh:
         json.dump(report, fh, indent=1)
     print(f'{len(tools)} tool versions, {len(metrics)} metric rows -> {a.out}', file=sys.stderr)
