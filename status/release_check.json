@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-08T15:57:04Z",
+ "generated": "2026-12-19T07:55:38Z",
  "rule": "rerun when the major or minor version changed; patch releases are not rerun",
  "tools": [
   {
@@ -86,13 +86,13 @@
    "tool": "strdust",
    "benchmarked": "1.6.0",
    "source": "github.com/wdecoster/STRdust",
-   "latest": "1.6.0",
-   "tag": "v1.6.0",
-   "released": "2026-12-08",
-   "bioconda_latest": "1.6.0",
+   "latest": "1.7.1",
+   "tag": "v1.7.1",
+   "released": "2026-12-15",
+   "bioconda_latest": "1.7.1",
    "bioconda_has_latest": true,
-   "change": "none",
-   "action": "none"
+   "change": "minor",
+   "action": "rerun"
   },
   {
    "tool": "strkit",
@@ -106,14 +106,13 @@
   },
   {
    "tool": "treat",
-   "benchmarked": null,
+   "benchmarked": "2.0.0",
    "source": "github.com/holstegelab/TREAT",
-   "latest": "1.0.0",
-   "tag": "v1.0.0",
-   "released": "2024-08-07",
-   "change": "new_tool",
-   "action": "review for inclusion",
-   "note": "on the radar; open issues holstegelab/TREAT #7, #8, #9"
+   "latest": "2.0.1",
+   "tag": "v2.0.1",
+   "released": "2026-12-17",
+   "change": "patch",
+   "action": "none (patch release: not rerun)"
   },
   {
    "tool": "vamos",
