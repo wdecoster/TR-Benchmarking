@@ -26,7 +26,7 @@ import registry
 SOURCES = registry.sources()     # tools.json: release
 # tools in the config that are not (or not yet) on the dashboard, with the reason, and tools not in the config that are watched
 NOT_ON_DASHBOARD = {'abacus': 'waiting for 3.1.0 (decision 2026-12-08)', 'straglr': 'legacy, not rerun (too slow)'}
-WATCH = {}
+WATCH = {'tandemtwister': dict(SOURCES['tandemtwister'], note='planned (user 2026-12-19): run as soon as v0.4.0 or later is available as a container (bioconda/quay); motifs in reference orientation')}
 HEARTBEAT_DAYS = 21
 SKIP = {'inquistr_unphased', 'mosdepth', 'pysam'}     # same version as inquistr / helper tools
 
