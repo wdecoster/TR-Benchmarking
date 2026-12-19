@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-19T07:55:38Z",
+ "generated": "2026-12-19T14:45:16Z",
  "rule": "rerun when the major or minor version changed; patch releases are not rerun",
  "tools": [
   {
@@ -103,6 +103,19 @@
    "released": "2026-10-28",
    "change": "none",
    "action": "none"
+  },
+  {
+   "tool": "tandemtwister",
+   "benchmarked": null,
+   "source": "github.com/Lionward/tandemtwister",
+   "latest": "0.4.0",
+   "tag": "v0.4.0",
+   "released": "2026-12-19",
+   "bioconda_latest": "0.2.0",
+   "bioconda_has_latest": false,
+   "change": "new_tool",
+   "action": "review for inclusion",
+   "note": "planned (user 2026-12-19): run as soon as v0.4.0 or later is available as a container (bioconda/quay); motifs in reference orientation"
   },
   {
    "tool": "treat",
